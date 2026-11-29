@@ -1,4 +1,4 @@
-﻿using MediCare.BLL.Services.Implementations;
+using MediCare.BLL.Services.Implementations;
 using MediCare.BLL.Services.Interfaces;
 using MediCare.DAL.Data;
 using MediCare.DAL.Repositories.Implementations;
@@ -21,6 +21,7 @@ namespace MediCare.BLL
             services.AddScoped<IUnitOfWork, UnitOfWork>();
 
             // تسجيل كل الـ Services عشان الـ Controllers (Endpoints) تقدر تنادي عليها
+            services.AddScoped<IAuthService, AuthService>();
             services.AddScoped<ISpecializationService, SpecializationService>();
             services.AddScoped<IDoctorService, DoctorService>();
             services.AddScoped<IPatientService, PatientService>();
