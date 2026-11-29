@@ -3,40 +3,62 @@ using Microsoft.AspNetCore.Authentication.Cookies;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// 1. تفعيل الـ MVC (Controllers + Views)
+// 1. تفعيل الـ Controllers (هترجع JSON لشاشات React)
 builder.Services.AddControllersWithViews();
 
-// 2. ربط طبقة الـ BLL والـ DAL بالمشروع
+// 2. ربط طبقة الـ BLL والـ DAL بالمشروع 
 builder.Services.AddBusinessLogicLayer(builder.Configuration);
 
-// 3. إعدادات تسجيل الدخول بالـ Cookies
+// 3. إعداد الـ CORS عشان مشروع React يقدر يكلم الباك إند ويبعت/يستقبل Cookies
+builder.Services.AddCors(options =>
+{
+    options.AddPolicy("AllowReactWithCookies", policy =>
+    {
+        // ملحوظة مهمة: لازم نكتب رابط الـ React بالظبط (مينفعش AllowAnyOrigin مع الكوكيز)
+        // غالباً Vite بيشتغل على 5173 و Create-React-App على 3000، فحطينا الاتنين احتياطي
+        policy.WithOrigins("http://localhost:5173", "http://localhost:3000")
+              .AllowAnyHeader()
+              .AllowAnyMethod()
+              .AllowCredentials(); // السطر ده أساسي عشان المتصفح يسمح بمرور الـ Cookie
+    });
+});
+
+// 4. إعدادات تسجيل الدخول بالـ Cookies بحيث تشتغل مع React المنفصل
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(options =>
     {
-        options.LoginPath = "/Account/Login"; // لو حد مش مسجل دخول وحاول يفتح صفحة محمية، يوديه هنا
-        options.AccessDeniedPath = "/Account/AccessDenied"; // لو مريض حاول يفتح صفحة دكتور أو أدمن
-        options.ExpireTimeSpan = TimeSpan.FromDays(7); // مدة صلاحية تسجيل الدخول (7 أيام)
+        options.Cookie.HttpOnly = true; // حماية الكوكي من السرقة بالجافاسكريبت
+        options.Cookie.SameSite = SameSiteMode.None; // السماح بإرسال الكوكي بين بورت React وبورت .NET
+        options.Cookie.SecurePolicy = CookieSecurePolicy.Always; // لازم شغالين HTTPS
+        options.ExpireTimeSpan = TimeSpan.FromDays(7);
+
+        // بدل ما يحول لصفحة HTML لما اليوزر يكون مش مسجل دخول، يرجع كود 401 أو 403 للـ React
+        options.Events.OnRedirectToLogin = context =>
+        {
+            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            return Task.CompletedTask;
+        };
+        options.Events.OnRedirectToAccessDenied = context =>
+        {
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
+            return Task.CompletedTask;
+        };
     });
 
 var app = builder.Build();
 
-// التعامل مع الأخطاء في مرحلة التشغيل
-if (!app.Environment.IsDevelopment())
-{
-    app.UseExceptionHandler("/Home/Error");
-    app.UseHsts();
-}
-
 app.UseHttpsRedirection();
-app.UseStaticFiles(); // مهم جداً عشان ملفات الـ CSS و الـ JS والصور اللي في wwwroot تشتغل
+app.UseStaticFiles();
 
 app.UseRouting();
 
-// 4. تفعيل التحقق من الهوية والصلاحيات (لازم UseAuthentication تيجي قبل UseAuthorization)
+// 5. تفعيل الـ CORS (لازم ييجي بعد UseRouting وقبل UseAuthentication)
+app.UseCors("AllowReactWithCookies");
+
+// 6. تفعيل التحقق من الهوية والصلاحيات
 app.UseAuthentication();
 app.UseAuthorization();
 
-// 5. مسار الصفحات الافتراضي في الـ MVC
 app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Home}/{action=Index}/{id?}");
