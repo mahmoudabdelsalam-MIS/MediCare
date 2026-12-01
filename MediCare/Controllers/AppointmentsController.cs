@@ -95,12 +95,12 @@ namespace MediCare.Controllers
             catch (Exception ex)
             {
                 // أخطاء الحجز المعروفة (ميعاد متعارض، بيانات ناقصة) بتوصل برسالة عربية من الـ Service
-                return BadRequest(new { message = ex.Message });
+                return ErrorResponse(ex);
             }
         }
 
         /// <summary>
-        /// إلغاء حجز (المريض يلغي حجوزاته بس، الأدمن يلغي أي حجز)
+        /// إلغاء حجز (المريض والدكتور يلغوا حجوزاتهم بس، الأدمن يلغي أي حجز)
         /// </summary>
         [HttpPut("{id:int}/cancel")]
         [HttpPost("{id:int}/cancel")]
@@ -121,7 +121,22 @@ namespace MediCare.Controllers
                     return Forbid();
                 }
             }
-            else if (!User.IsInRole("Admin") && !User.IsInRole("Doctor"))
+            else if (User.IsInRole("Doctor") && !User.IsInRole("Admin"))
+            {
+                var doctorIdClaim = User.FindFirstValue("DoctorId");
+                if (!int.TryParse(doctorIdClaim, out int currentDoctorId))
+                {
+                    return Forbid();
+                }
+
+                // الدكتور يلغي حجوزاته بس، مش حجوزات دكتور تاني
+                var doctorAppointments = await _appointmentService.GetByDoctorIdAsync(currentDoctorId);
+                if (!doctorAppointments.Any(a => a.AppointmentId == id))
+                {
+                    return Forbid();
+                }
+            }
+            else if (!User.IsInRole("Admin"))
             {
                 return Forbid();
             }
@@ -153,11 +168,23 @@ namespace MediCare.Controllers
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = ex.Message });
+                return ErrorResponse(ex);
             }
         }
 
         #region Helper Methods
+
+        // الـ Service بترمي Exception عادي برسالة عربية للأخطاء المعروفة، فبنعرضها زي ما هي.
+        // أي خطأ تاني (زي خطأ الداتابيز) منعرضوش للعميل، بنرجع رسالة عامة بدله.
+        private IActionResult ErrorResponse(Exception ex)
+        {
+            if (ex.GetType() == typeof(Exception))
+            {
+                return BadRequest(new { message = ex.Message });
+            }
+
+            return StatusCode(500, new { message = "حصل خطأ غير متوقع، حاول تاني." });
+        }
 
         // الأدمن والدكتور ليهم صلاحية على أي مريض، المريض ليه صلاحية على نفسه بس
         private bool CanAccessPatient(int patientId)
