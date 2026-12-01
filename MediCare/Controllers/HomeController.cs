@@ -23,5 +23,3 @@ namespace MediCare.Controllers
         }
     }
 }
-
-// test
