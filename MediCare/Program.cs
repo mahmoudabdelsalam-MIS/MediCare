@@ -1,5 +1,6 @@
 ﻿using MediCare.BLL;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using MediCare.BLL.Helpers;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -62,5 +63,8 @@ app.UseAuthorization();
 app.MapControllerRoute(
     name: "default",
     pattern: "{controller=Home}/{action=Index}/{id?}");
-
+using (var scope = app.Services.CreateScope())
+{
+    await DbInitializer.SeedAsync(scope.ServiceProvider);
+}
 app.Run();
