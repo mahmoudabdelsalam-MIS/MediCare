@@ -67,6 +67,7 @@ namespace MediCare.Controllers
         /// <summary>
         /// حجز ميعاد جديد (المريض بيحجز لنفسه، الأدمن بيحجز لأي مريض من الاستقبال)
         /// </summary>
+        [Authorize(Roles = "Admin,Patient")]
         [HttpPost]
         public async Task<IActionResult> Book([FromBody] CreateAppointmentDto dto)
         {
@@ -141,13 +142,20 @@ namespace MediCare.Controllers
                 return Forbid();
             }
 
-            var cancelled = await _appointmentService.CancelAppointmentAsync(id);
-            if (!cancelled)
+            try
             {
-                return NotFound(new { message = "الحجز ده مش موجود." });
-            }
+                var cancelled = await _appointmentService.CancelAppointmentAsync(id);
+                if (!cancelled)
+                {
+                    return NotFound(new { message = "الحجز ده مش موجود." });
+                }
 
-            return Ok(new { message = "تم إلغاء الحجز بنجاح." });
+                return Ok(new { message = "تم إلغاء الحجز بنجاح." });
+            }
+            catch (Exception ex)
+            {
+                return ErrorResponse(ex);
+            }
         }
 
         /// <summary>
@@ -157,6 +165,22 @@ namespace MediCare.Controllers
         [HttpPost("{id:int}/check-in")]
         public async Task<IActionResult> CheckIn(int id)
         {
+            // الدكتور بيعمل Check-In لمرضاه بس، الأدمن بيعمل لأي حجز
+            if (User.IsInRole("Doctor") && !User.IsInRole("Admin"))
+            {
+                var doctorIdClaim = User.FindFirstValue("DoctorId");
+                if (!int.TryParse(doctorIdClaim, out int currentDoctorId))
+                {
+                    return Forbid();
+                }
+
+                var myAppointments = await _appointmentService.GetByDoctorIdAsync(currentDoctorId);
+                if (!myAppointments.Any(a => a.AppointmentId == id))
+                {
+                    return Forbid();
+                }
+            }
+
             try
             {
                 var queueNumber = await _appointmentService.CheckInAndGenerateTicketAsync(id);
