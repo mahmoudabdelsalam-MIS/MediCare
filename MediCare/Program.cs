@@ -1,5 +1,8 @@
-﻿using MediCare.BLL;
+using System.Security.Claims;
+using MediCare.BLL;
+using MediCare.DAL.Data;
 using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -28,9 +31,31 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
     .AddCookie(options =>
     {
         options.Cookie.HttpOnly = true; // حماية الكوكي من السرقة بالجافاسكريبت
-        options.Cookie.SameSite = SameSiteMode.None; // السماح بإرسال الكوكي بين بورت React وبورت .NET
-        options.Cookie.SecurePolicy = CookieSecurePolicy.Always; // لازم شغالين HTTPS
+        // في التطوير بنسمح بالكوكي على http عشان React المحلي يشتغل، وفي الإنتاج لازم HTTPS
+        var isDevelopment = builder.Environment.IsDevelopment();
+        options.Cookie.SameSite = isDevelopment ? SameSiteMode.Lax : SameSiteMode.None;
+        options.Cookie.SecurePolicy = isDevelopment ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
         options.ExpireTimeSpan = TimeSpan.FromDays(7);
+
+        // كل طلب بنتأكد إن صاحب الكوكي حسابه لسه شغال، عشان لو الأدمن وقّفه ما يفضلش شغال بجلسة قديمة
+        options.Events.OnValidatePrincipal = async context =>
+        {
+            var userIdClaim = context.Principal?.FindFirstValue(ClaimTypes.NameIdentifier);
+            if (string.IsNullOrEmpty(userIdClaim) || !int.TryParse(userIdClaim, out int userId))
+            {
+                context.RejectPrincipal();
+                return;
+            }
+
+            var db = context.HttpContext.RequestServices.GetRequiredService<ApplicationDbContext>();
+            var user = await db.ApplicationUsers.AsNoTracking()
+                .FirstOrDefaultAsync(u => u.UserId == userId);
+
+            if (user == null || !string.Equals(user.AccountStatus, "Active", StringComparison.OrdinalIgnoreCase))
+            {
+                context.RejectPrincipal();
+            }
+        };
 
         // بدل ما يحول لصفحة HTML لما اليوزر يكون مش مسجل دخول، يرجع كود 401 أو 403 للـ React
         options.Events.OnRedirectToLogin = context =>
@@ -47,7 +72,10 @@ builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationSc
 
 var app = builder.Build();
 
-app.UseHttpsRedirection();
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHttpsRedirection();
+}
 app.UseStaticFiles();
 
 app.UseRouting();
