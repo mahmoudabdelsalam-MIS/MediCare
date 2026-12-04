@@ -14,13 +14,16 @@ namespace MediCare.Controllers
     {
         private readonly ITreatmentPlanService _treatmentPlanService;
         private readonly IMedicalRecordService _medicalRecordService;
+        private readonly IAppointmentService _appointmentService;
 
         public TreatmentPlansController(
             ITreatmentPlanService treatmentPlanService,
-            IMedicalRecordService medicalRecordService)
+            IMedicalRecordService medicalRecordService,
+            IAppointmentService appointmentService)
         {
             _treatmentPlanService = treatmentPlanService;
             _medicalRecordService = medicalRecordService;
+            _appointmentService = appointmentService;
         }
 
         /// <summary>
@@ -57,6 +60,21 @@ namespace MediCare.Controllers
 
             dto.DoctorId = doctorId;
 
+            // الكشف لازم يكون موجود
+            var record = await _medicalRecordService.GetByIdAsync(dto.MedicalRecordId);
+            if (record == null)
+            {
+                return BadRequest(new { message = "رقم الكشف (MedicalRecordId) غير صحيح." });
+            }
+
+            // والدكتور يكتب خطة علاج على كشوفه هو بس
+            var myAppointments = await _appointmentService.GetByDoctorIdAsync(doctorId);
+            if (!myAppointments.Any(a => a.AppointmentId == record.AppointmentId))
+            {
+                return StatusCode(StatusCodes.Status403Forbidden,
+                    new { message = "مينفعش تكتب خطة علاج على كشف مش بتاعك." });
+            }
+
             if (dto.EndDate.HasValue && dto.EndDate.Value < dto.StartDate)
             {
                 return BadRequest(new { message = "تاريخ نهاية الخطة لازم يكون بعد تاريخ البداية." });
@@ -88,6 +106,28 @@ namespace MediCare.Controllers
         [HttpPost("{id:int}/complete")]
         public async Task<IActionResult> Complete(int id)
         {
+            var plan = await _treatmentPlanService.GetByIdAsync(id);
+            if (plan == null)
+            {
+                return NotFound(new { message = "خطة العلاج دى مش موجودة." });
+            }
+
+            // الدكتور يخلّص خطط بتاعته بس (الأدمن مسموح له بأى خطة)
+            if (User.IsInRole("Doctor") && !User.IsInRole("Admin"))
+            {
+                if (!TryGetClaimId("DoctorId", out int doctorId))
+                {
+                    return Forbid();
+                }
+
+                var record = await _medicalRecordService.GetByIdAsync(plan.MedicalRecordId);
+                var myAppointments = await _appointmentService.GetByDoctorIdAsync(doctorId);
+                if (record == null || !myAppointments.Any(a => a.AppointmentId == record.AppointmentId))
+                {
+                    return Forbid();
+                }
+            }
+
             var done = await _treatmentPlanService.CompletePlanAsync(id);
             if (!done)
             {

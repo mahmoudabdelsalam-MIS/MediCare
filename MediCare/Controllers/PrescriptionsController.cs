@@ -15,13 +15,16 @@ namespace MediCare.Controllers
     {
         private readonly IPrescriptionService _prescriptionService;
         private readonly IMedicalRecordService _medicalRecordService;
+        private readonly IAppointmentService _appointmentService;
 
         public PrescriptionsController(
             IPrescriptionService prescriptionService,
-            IMedicalRecordService medicalRecordService)
+            IMedicalRecordService medicalRecordService,
+            IAppointmentService appointmentService)
         {
             _prescriptionService = prescriptionService;
             _medicalRecordService = medicalRecordService;
+            _appointmentService = appointmentService;
         }
 
         /// <summary>
@@ -73,6 +76,21 @@ namespace MediCare.Controllers
 
             // الدكتور اللى فى الجلسة هو اللى كاتب الروشتة حتى لو بعت DoctorId تانى
             dto.DoctorId = doctorId;
+
+            // الكشف لازم يكون موجود
+            var record = await _medicalRecordService.GetByIdAsync(dto.MedicalRecordId);
+            if (record == null)
+            {
+                return BadRequest(new { message = "رقم الكشف (MedicalRecordId) غير صحيح." });
+            }
+
+            // والدكتور يكتب روشتة على كشوفه هو بس
+            var myAppointments = await _appointmentService.GetByDoctorIdAsync(doctorId);
+            if (!myAppointments.Any(a => a.AppointmentId == record.AppointmentId))
+            {
+                return StatusCode(StatusCodes.Status403Forbidden,
+                    new { message = "مينفعش تكتب روشتة على كشف مش بتاعك." });
+            }
 
             if (!IsValidJson(dto.MedicationsJson))
             {
