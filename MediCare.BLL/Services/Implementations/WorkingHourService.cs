@@ -1,4 +1,4 @@
-﻿using MediCare.BLL.DTOs;
+using MediCare.BLL.DTOs;
 using MediCare.BLL.Services.Interfaces;
 using MediCare.DAL.Entities;
 using MediCare.DAL.Repositories.Interfaces;
@@ -37,6 +37,29 @@ namespace MediCare.BLL.Services.Implementations
             // نتأكد إن وقت النهاية بعد وقت البداية
             if (dto.EndTime <= dto.StartTime)
                 throw new Exception("وقت نهاية الشيفت لازم يكون بعد وقت البداية.");
+
+            // اليوم لازم يكون اسم يوم صح
+            var days = new[] { "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday" };
+            if (string.IsNullOrWhiteSpace(dto.DayOfWeek) || !days.Contains(dto.DayOfWeek.Trim()))
+                throw new Exception("اليوم لازم يكون مكتوب بالإنجليزي: Saturday, Sunday, Monday...");
+
+            dto.DayOfWeek = dto.DayOfWeek.Trim();
+
+            // مدة الكشف لازم تكون منطقية
+            if (dto.SlotDurationMinutes < 5 || dto.SlotDurationMinutes > 240)
+                throw new Exception("مدة الكشف لازم تكون بين 5 و 240 دقيقة.");
+
+            // الدكتور لازم يكون موجود
+            var doctorExists = await _unitOfWork.Doctors.FirstOrDefaultAsync(d => d.DoctorId == dto.DoctorId);
+            if (doctorExists == null)
+                throw new Exception("الدكتور ده مش موجود.");
+
+            // مفيش شيفتين متداخلين في نفس اليوم
+            var sameDay = await _unitOfWork.WorkingHours.FindAsync(w =>
+                w.DoctorId == dto.DoctorId && w.DayOfWeek == dto.DayOfWeek);
+
+            if (sameDay.Any(w => dto.StartTime < w.EndTime && dto.EndTime > w.StartTime))
+                throw new Exception("في شيفت تاني للدكتور في نفس اليوم والوقت ده.");
 
             var workingHour = new WorkingHour
             {
