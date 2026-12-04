@@ -21,7 +21,15 @@ namespace MediCare.Controllers
         [HttpGet]
         public async Task<IActionResult> GetAll()
         {
-            return Ok(await _service.GetAllAsync());
+            var doctors = await _service.GetAllAsync();
+
+            // الأدمن بس اللي يشوف الدكاترة الموقوفين، الباقي بيشوف الشغالين بس
+            if (!User.IsInRole("Admin"))
+            {
+                doctors = doctors.Where(d => d.IsActive);
+            }
+
+            return Ok(doctors);
         }
 
         [Authorize]
