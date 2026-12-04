@@ -1,4 +1,4 @@
-﻿using MediCare.BLL.DTOs;
+using MediCare.BLL.DTOs;
 using MediCare.BLL.Services.Interfaces;
 using MediCare.DAL.Entities;
 using MediCare.DAL.Repositories.Interfaces;
@@ -46,9 +46,18 @@ namespace MediCare.BLL.Services.Implementations
 
         public async Task<SpecializationDto> CreateAsync(CreateSpecializationDto dto)
         {
+            var name = (dto.Name ?? "").Trim();
+            if (string.IsNullOrWhiteSpace(name))
+                throw new Exception("اسم التخصص مطلوب.");
+
+            // مفيش تخصصين بنفس الاسم
+            var duplicate = await _unitOfWork.Specializations.FirstOrDefaultAsync(s => s.Name == name);
+            if (duplicate != null)
+                throw new Exception("في تخصص بنفس الاسم بالفعل.");
+
             var spec = new Specialization
             {
-                Name = dto.Name,
+                Name = name,
                 Description = dto.Description
             };
 
@@ -69,7 +78,15 @@ namespace MediCare.BLL.Services.Implementations
             var spec = await _unitOfWork.Specializations.GetByIdAsync(id);
             if (spec == null) return false;
 
-            spec.Name = dto.Name;
+            var name = (dto.Name ?? "").Trim();
+            if (string.IsNullOrWhiteSpace(name))
+                throw new Exception("اسم التخصص مطلوب.");
+
+            var duplicate = await _unitOfWork.Specializations.FirstOrDefaultAsync(s => s.Name == name && s.SpecializationId != id);
+            if (duplicate != null)
+                throw new Exception("في تخصص بنفس الاسم بالفعل.");
+
+            spec.Name = name;
             spec.Description = dto.Description;
 
             _unitOfWork.Specializations.Update(spec);
@@ -81,6 +98,11 @@ namespace MediCare.BLL.Services.Implementations
         {
             var spec = await _unitOfWork.Specializations.GetByIdAsync(id);
             if (spec == null) return false;
+
+            // مينفعش نمسح تخصص فيه دكاترة (كان بيمسحهم معاه)
+            var doctors = await _unitOfWork.Doctors.FindAsync(d => d.SpecializationId == id);
+            if (doctors.Any())
+                throw new Exception("مينفعش تمسح تخصص فيه دكاترة. انقل الدكاترة لتخصص تاني الأول.");
 
             _unitOfWork.Specializations.Delete(spec);
             await _unitOfWork.CompleteAsync();

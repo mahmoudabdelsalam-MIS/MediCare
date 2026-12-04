@@ -38,8 +38,16 @@ namespace MediCare.Controllers
         public async Task<IActionResult> Create([FromBody] CreateSpecializationDto dto)
         {
             if (!ModelState.IsValid) return BadRequest(ModelState);
-            var created = await _service.CreateAsync(dto);
-            return CreatedAtAction(nameof(GetById), new { id = created.SpecializationId }, created);
+
+            try
+            {
+                var created = await _service.CreateAsync(dto);
+                return CreatedAtAction(nameof(GetById), new { id = created.SpecializationId }, created);
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
         }
 
         [Authorize(Roles = "Admin")]
@@ -47,9 +55,17 @@ namespace MediCare.Controllers
         public async Task<IActionResult> Update(int id, [FromBody] CreateSpecializationDto dto)
         {
             if (!ModelState.IsValid) return BadRequest(ModelState);
-            var ok = await _service.UpdateAsync(id, dto);
-            if (!ok) return NotFound(new { message = "التخصص غير موجود." });
-            return Ok(new { message = "تم تعديل التخصص بنجاح." });
+
+            try
+            {
+                var ok = await _service.UpdateAsync(id, dto);
+                if (!ok) return NotFound(new { message = "التخصص غير موجود." });
+                return Ok(new { message = "تم تعديل التخصص بنجاح." });
+            }
+            catch (Exception ex)
+            {
+                return BadRequest(new { message = ex.Message });
+            }
         }
 
         [Authorize(Roles = "Admin")]
