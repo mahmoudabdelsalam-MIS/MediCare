@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
 namespace MediCare.BLL.DTOs
 {
@@ -24,7 +24,7 @@ namespace MediCare.BLL.DTOs
         [Required, EmailAddress]
         public string Email { get; set; } = string.Empty;
 
-        [Required]
+        [Required, MinLength(6, ErrorMessage = "كلمة المرور لازم تكون 6 حروف على الأقل.")]
         public string Password { get; set; } = string.Empty;
 
         public string? Phone { get; set; }
