@@ -1,4 +1,5 @@
-﻿using MediCare.BLL.DTOs;
+using MediCare.BLL.DTOs;
+using MediCare.BLL.Helpers;
 using MediCare.BLL.Services.Interfaces;
 using MediCare.DAL.Entities;
 using MediCare.DAL.Repositories.Interfaces;
@@ -78,15 +79,21 @@ namespace MediCare.BLL.Services.Implementations
             if (existingUser != null)
                 throw new Exception("الإيميل ده متسجل قبل كده في النظام.");
 
+            // نتأكد إن التخصص موجود قبل ما نعمل حساب (عشان ما نسيبهوش يتيم لو التخصص غلط)
+            var specialization = await _unitOfWork.Specializations.GetByIdAsync(dto.SpecializationId);
+            if (specialization == null)
+                throw new Exception("التخصص المختار مش موجود.");
+
             // بنكريت حساب اليوزر الأول
             var user = new ApplicationUser
             {
                 FullName = dto.FullName,
                 Email = dto.Email,
-                PasswordHash = dto.Password, // ملحوظة: يفضل تشفير الباسورد هنا لاحقاً
+                PasswordHash = PasswordHasher.HashPassword(dto.Password),
                 Phone = dto.Phone,
                 Role = "Doctor",
-                AccountStatus = "Active"
+                AccountStatus = "Active",
+                CreatedAt = DateTime.Now
             };
 
             await _unitOfWork.Users.AddAsync(user);
@@ -105,7 +112,7 @@ namespace MediCare.BLL.Services.Implementations
             await _unitOfWork.Doctors.AddAsync(doctor);
             await _unitOfWork.CompleteAsync();
 
-            var spec = await _unitOfWork.Specializations.GetByIdAsync(dto.SpecializationId);
+            var spec = specialization;
 
             return new DoctorDto
             {
@@ -122,11 +129,19 @@ namespace MediCare.BLL.Services.Implementations
 
         public async Task<bool> ToggleActiveStatusAsync(int doctorId)
         {
-            var doctor = await _unitOfWork.Doctors.GetByIdAsync(doctorId);
+            var doctor = await _unitOfWork.Doctors.FirstOrDefaultAsync(d => d.DoctorId == doctorId, d => d.User);
             if (doctor == null) return false;
 
             // بنعكس حالة الدكتور (لو شغال نوقفه، ولو موقوف نشغله)
             doctor.IsActive = !doctor.IsActive;
+
+            // بنوقف/بنشغل حساب المستخدم كمان عشان الإيقاف يبقى حقيقي
+            if (doctor.User != null)
+            {
+                doctor.User.AccountStatus = doctor.IsActive ? "Active" : "Inactive";
+                _unitOfWork.Users.Update(doctor.User);
+            }
+
             _unitOfWork.Doctors.Update(doctor);
             await _unitOfWork.CompleteAsync();
             return true;
