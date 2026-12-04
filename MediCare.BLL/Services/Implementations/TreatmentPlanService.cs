@@ -1,4 +1,4 @@
-﻿using MediCare.BLL.DTOs;
+using MediCare.BLL.DTOs;
 using MediCare.BLL.Services.Interfaces;
 using MediCare.DAL.Entities;
 using MediCare.DAL.Repositories.Interfaces;
@@ -42,6 +42,14 @@ namespace MediCare.BLL.Services.Implementations
                 t => t.TreatmentPlanId == plan.TreatmentPlanId, t => t.Doctor.User);
 
             return MapToDto(created!);
+        }
+
+        public async Task<TreatmentPlanDto?> GetByIdAsync(int planId)
+        {
+            var plan = await _unitOfWork.TreatmentPlans.FirstOrDefaultAsync(
+                t => t.TreatmentPlanId == planId, t => t.Doctor.User);
+
+            return plan == null ? null : MapToDto(plan);
         }
 
         public async Task<bool> CompletePlanAsync(int planId)
