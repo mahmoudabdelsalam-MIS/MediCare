@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
 namespace MediCare.DAL.Entities
 {
@@ -17,6 +17,7 @@ namespace MediCare.DAL.Entities
 
         public TimeOnly EndTime { get; set; }
 
+        [Range(5, 240, ErrorMessage = "مدة الكشف لازم تكون بين 5 و 240 دقيقة.")]
         public int SlotDurationMinutes { get; set; }
 
         // Navigation Property

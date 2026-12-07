@@ -8,9 +8,7 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace MediCare.Controllers
 {
-    [ApiController]
-    [Route("api/[controller]")]
-    public class AccountController : ControllerBase
+    public class AccountController : Controller
     {
         private readonly IAuthService _authService;
 
@@ -19,115 +17,132 @@ namespace MediCare.Controllers
             _authService = authService;
         }
 
-        /// <summary>
-        /// تسجيل مريض جديد وتسجيل دخوله تلقائياً بالكوكي
-        /// </summary>
-        [HttpPost("register")]
-        public async Task<IActionResult> Register([FromBody] CreatePatientDto dto)
+        [HttpGet]
+        public IActionResult Login(string? returnUrl = null)
         {
-            if (!ModelState.IsValid)
+            if (User.Identity?.IsAuthenticated == true)
             {
-                return BadRequest(ModelState);
+                return RedirectByRole();
             }
-
-            try
-            {
-                var result = await _authService.RegisterPatientAsync(dto);
-                await SignInUserAsync(result);
-                return Ok(result);
-            }
-            catch (InvalidOperationException ex)
-            {
-                return BadRequest(new { message = ex.Message });
-            }
-            catch (Exception)
-            {
-                return StatusCode(StatusCodes.Status500InternalServerError, new { message = "حدث خطأ غير متوقع أثناء إنشاء الحساب." });
-            }
+            ViewData["ReturnUrl"] = returnUrl;
+            return View(new LoginDto());
         }
 
-        /// <summary>
-        /// تسجيل الدخول بالبريد وكلمة المرور وتعيين الـ Claims وإصدار الـ Cookie
-        /// </summary>
-        [HttpPost("login")]
-        public async Task<IActionResult> Login([FromBody] LoginDto dto)
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Login(LoginDto dto, string? returnUrl = null)
         {
+            ViewData["ReturnUrl"] = returnUrl;
             if (!ModelState.IsValid)
             {
-                return BadRequest(ModelState);
+                TempData["Error"] = ModelState.Values.SelectMany(v => v.Errors).FirstOrDefault()?.ErrorMessage
+                    ?? "يرجى إدخال البريد الإلكتروني وكلمة المرور بشكل صحيح.";
+                return View(dto);
             }
 
             try
             {
                 var result = await _authService.LoginAsync(dto);
                 await SignInUserAsync(result);
-                return Ok(result);
+                TempData["Success"] = $"أهلاً بك يا {result.FullName}! تم تسجيل الدخول بنجاح.";
+
+                if (!string.IsNullOrEmpty(returnUrl) && Url.IsLocalUrl(returnUrl))
+                {
+                    return Redirect(returnUrl);
+                }
+
+                return RedirectByRole(result.Role);
             }
             catch (UnauthorizedAccessException ex)
             {
-                return Unauthorized(new { message = ex.Message });
+                TempData["Error"] = ex.Message;
+                return View(dto);
             }
             catch (InvalidOperationException ex)
             {
-                return BadRequest(new { message = ex.Message });
+                TempData["Error"] = ex.Message;
+                return View(dto);
             }
             catch (Exception)
             {
-                return StatusCode(StatusCodes.Status500InternalServerError, new { message = "حدث خطأ غير متوقع أثناء تسجيل الدخول." });
+                TempData["Error"] = "حدث خطأ غير متوقع أثناء تسجيل الدخول.";
+                return View(dto);
             }
         }
 
-        /// <summary>
-        /// تسجيل الخروج وحذف الـ Cookie
-        /// </summary>
+        [HttpGet]
+        public IActionResult Register()
+        {
+            if (User.Identity?.IsAuthenticated == true)
+            {
+                return RedirectToAction("Index", "Home");
+            }
+            return View(new CreatePatientDto { DateOfBirth = new DateOnly(1998, 1, 1) });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Register(CreatePatientDto dto)
+        {
+            if (!ModelState.IsValid)
+            {
+                TempData["Error"] = ModelState.Values.SelectMany(v => v.Errors).FirstOrDefault()?.ErrorMessage
+                    ?? "يرجى التأكد من إدخال جميع الحقول المطلوبة بشكل صحيح.";
+                return View(dto);
+            }
+
+            try
+            {
+                var result = await _authService.RegisterPatientAsync(dto);
+                await SignInUserAsync(result);
+                TempData["Success"] = $"تم إنشاء حسابك بنجاح يا {result.FullName}!";
+                return RedirectToAction("Index", "Home");
+            }
+            catch (InvalidOperationException ex)
+            {
+                TempData["Error"] = ex.Message;
+                return View(dto);
+            }
+            catch (Exception)
+            {
+                TempData["Error"] = "حدث خطأ غير متوقع أثناء إنشاء الحساب.";
+                return View(dto);
+            }
+        }
+
         [Authorize]
-        [HttpPost("logout")]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> Logout()
         {
             await HttpContext.SignOutAsync(CookieAuthenticationDefaults.AuthenticationScheme);
-            return Ok(new { message = "Logged out successfully" });
+            TempData["Success"] = "تم تسجيل الخروج بنجاح.";
+            return RedirectToAction(nameof(Login));
         }
 
-        /// <summary>
-        /// جلب بيانات المستخدم صاحب الجلسة الحالية من الـ Cookie
-        /// </summary>
-        [Authorize]
-        [HttpGet("me")]
-        public async Task<IActionResult> Me()
-        {
-            var userIdClaim = User.FindFirstValue(ClaimTypes.NameIdentifier);
-            if (string.IsNullOrEmpty(userIdClaim) || !int.TryParse(userIdClaim, out int userId))
-            {
-                return Unauthorized(new { message = "جلسة المستخدم غير صالحة أو منتهية." });
-            }
-
-            var currentUser = await _authService.GetUserByIdAsync(userId);
-            if (currentUser == null)
-            {
-                return NotFound(new { message = "لم يتم العثور على بيانات المستخدم." });
-            }
-
-            return Ok(currentUser);
-        }
-
-        /// <summary>
-        /// تفعيل أو إيقاف حساب مستخدم (مخصص للمسؤولين Admin فقط)
-        /// </summary>
         [Authorize(Roles = "Admin")]
-        [HttpPost("toggle-status/{userId:int}")]
-        [HttpPatch("toggle-status/{userId:int}")]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> ToggleStatus(int userId)
         {
             var success = await _authService.ToggleAccountStatusAsync(userId);
-            if (!success)
-            {
-                return NotFound(new { message = "المستخدم غير موجود." });
-            }
-
-            return Ok(new { message = "تم تعديل حالة الحساب بنجاح." });
+            TempData[success ? "Success" : "Error"] = success ? "تم تعديل حالة الحساب بنجاح." : "المستخدم غير موجود.";
+            return RedirectToAction("Index", "Specializations");
         }
 
-        #region Helper Methods
+        #region Helpers
+
+        private IActionResult RedirectByRole(string? role = null)
+        {
+            var r = role ?? User.FindFirstValue(ClaimTypes.Role);
+            return r switch
+            {
+                "Admin" => RedirectToAction("Index", "Specializations"),
+                "Doctor" => RedirectToAction("Workspace", "MedicalRecords"),
+                "Receptionist" => RedirectToAction("QueueDesk", "Appointments"),
+                _ => RedirectToAction("Index", "Home")
+            };
+        }
 
         private async Task SignInUserAsync(AuthResponseDto user, bool isPersistent = true)
         {
@@ -141,29 +156,23 @@ namespace MediCare.Controllers
             };
 
             if (user.DoctorId.HasValue)
-            {
                 claims.Add(new Claim("DoctorId", user.DoctorId.Value.ToString()));
-            }
 
             if (user.PatientId.HasValue)
-            {
                 claims.Add(new Claim("PatientId", user.PatientId.Value.ToString()));
-            }
 
             var claimsIdentity = new ClaimsIdentity(claims, CookieAuthenticationDefaults.AuthenticationScheme);
             var claimsPrincipal = new ClaimsPrincipal(claimsIdentity);
 
-            var authProperties = new AuthenticationProperties
-            {
-                IsPersistent = isPersistent,
-                ExpiresUtc = DateTimeOffset.UtcNow.AddDays(7),
-                AllowRefresh = true
-            };
-
             await HttpContext.SignInAsync(
                 CookieAuthenticationDefaults.AuthenticationScheme,
                 claimsPrincipal,
-                authProperties);
+                new AuthenticationProperties
+                {
+                    IsPersistent = isPersistent,
+                    ExpiresUtc = DateTimeOffset.UtcNow.AddDays(7),
+                    AllowRefresh = true
+                });
         }
 
         #endregion

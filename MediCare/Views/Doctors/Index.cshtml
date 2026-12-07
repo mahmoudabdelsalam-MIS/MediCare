@@ -1,0 +1,110 @@
+@model MediCare.Models.DoctorsIndexViewModel
+@{
+    ViewData["Title"] = "دليل الأطباء";
+    string GetInitials(string name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return "د";
+        var cleaned = name.Replace("د.", "").Replace("د/", "").Replace("Dr.", "").Trim();
+        var parts = cleaned.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length >= 2 ? $"{parts[0][0]}{parts[1][0]}" : cleaned[..Math.Min(2, cleaned.Length)];
+    }
+}
+
+<!-- Medora Dark Emerald Page Banner -->
+<section class="mc-medora-page-banner text-white py-10">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 flex flex-wrap justify-between items-center gap-4">
+        <div>
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#c8f169]/15 text-[#c8f169]">دليل أطباء العيادة المعتمدين</span>
+            <h1 class="text-2xl sm:text-3xl font-bold text-white mt-2">ابحث عن طبيبك واحجز موعدك بدون انتظار</h1>
+            <p class="text-xs text-white/75 mt-1">قائمة حية بالمواعيد المتاحة فعلياً مع منع تضارب الحجوزات.</p>
+        </div>
+        <div class="mc-glass-pill px-5 py-3 rounded-2xl text-xs font-bold text-white">
+            الأطباء المتاحون: <span class="font-extrabold text-[#c8f169] mr-1">@Model.Doctors.Count</span>
+        </div>
+    </div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+    <form asp-controller="Doctors" asp-action="Index" method="get" class="bg-white rounded-3xl p-5 border border-[#dceae8] shadow-sm space-y-4">
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
+            <div class="md:col-span-5">
+                <label class="block text-xs font-bold text-[#0c292d] mb-1">بحث باسم الطبيب أو التخصص</label>
+                <div class="relative">
+                    <span class="absolute right-3.5 top-3 text-[#587276]"><i data-lucide="search" class="w-4 h-4"></i></span>
+                    <input name="search" value="@Model.Search" type="text" maxlength="100" placeholder="مثال: أحمد، سارة، القلب، الأطفال..." class="w-full pr-10 pl-4 py-2.5 rounded-xl bg-[#f4f8f7] border border-[#d5e5e3] text-xs font-semibold focus:outline-none focus:bg-white focus:border-[#145d5e]" />
+                </div>
+            </div>
+
+            <div class="md:col-span-3">
+                <label class="block text-xs font-bold text-[#0c292d] mb-1">التخصص الطبي</label>
+                <select name="specializationId" class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#d5e5e3] text-xs font-bold">
+                    <option value="">جميع التخصصات</option>
+                    @foreach (var sp in Model.Specializations)
+                    {
+                        <option value="@sp.SpecializationId" selected="@(Model.SelectedSpecializationId == sp.SpecializationId)">@sp.Name (@sp.DoctorsCount)</option>
+                    }
+                </select>
+            </div>
+
+            <div class="md:col-span-2">
+                <label class="block text-xs font-bold text-[#0c292d] mb-1">أقصى سعر كشف (حتى 1000 ج.م)</label>
+                <input name="maxFee" value="@Model.MaxFee" type="number" min="50" max="1000" step="50" placeholder="1000" class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#d5e5e3] text-xs font-bold focus:outline-none focus:bg-white focus:border-[#145d5e]" />
+            </div>
+
+            <div class="md:col-span-2 flex gap-2">
+                <button type="submit" class="flex-1 py-2.5 rounded-full bg-[#0d3236] hover:bg-[#145d5e] text-[#c8f169] text-xs font-extrabold transition">بحث</button>
+                <a asp-controller="Doctors" asp-action="Index" class="px-3 py-2.5 rounded-full border border-[#d5e5e3] text-xs font-bold text-[#587276] hover:bg-[#f4f8f7] flex items-center justify-center" title="إعادة ضبط">
+                    <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                </a>
+            </div>
+        </div>
+    </form>
+
+    @if (!Model.Doctors.Any())
+    {
+        <div class="bg-white rounded-3xl p-12 border border-[#dceae8] text-center space-y-2">
+            <div class="text-base font-extrabold text-[#0c292d]">لا يوجد أطباء مطابقون لبحثك حالياً</div>
+            <a asp-controller="Doctors" asp-action="Index" class="text-xs font-bold text-[#145d5e] hover:underline">عرض كل الأطباء</a>
+        </div>
+    }
+    else
+    {
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            @foreach (var doc in Model.Doctors)
+            {
+                <div class="bg-white rounded-3xl overflow-hidden border border-[#dceae8] hover:-translate-y-1 hover:shadow-xl transition-all duration-300 flex flex-col justify-between">
+                    <div>
+                        <div class="p-6 bg-gradient-to-l from-[#0a2a2e] to-[#175559] text-white">
+                            <div class="flex justify-between items-start mb-4">
+                                <div class="w-14 h-14 rounded-2xl bg-[#c8f169]/15 border border-[#c8f169]/35 text-[#c8f169] flex items-center justify-center font-extrabold text-lg">
+                                    @GetInitials(doc.FullName)
+                                </div>
+                                <span class="text-[11px] font-extrabold px-3 py-1 rounded-full bg-white/10 border border-white/15 text-[#c8f169]">@doc.ConsultationFee ج.م</span>
+                            </div>
+                            <h3 class="text-lg font-extrabold text-white">@doc.FullName</h3>
+                            <span class="inline-flex items-center gap-1 text-xs font-medium text-white/80 mt-1">
+                                <i data-lucide="stethoscope" class="w-3.5 h-3.5 text-[#c8f169]"></i>
+                                <span>@doc.SpecializationName</span>
+                            </span>
+                        </div>
+
+                        <div class="p-6 space-y-3 text-xs">
+                            <div class="p-3.5 rounded-2xl bg-[#f4f8f7] border border-[#dceae8] space-y-1.5">
+                                <div class="flex justify-between"><span class="text-[#587276]">سنوات الخبرة:</span><strong class="text-[#0c292d]">@doc.YearsOfExperience سنوات</strong></div>
+                                <div class="flex justify-between"><span class="text-[#587276]">سعر الكشف:</span><strong class="text-[#0f4d52]">@doc.ConsultationFee ج.م</strong></div>
+                                <div class="flex justify-between"><span class="text-[#587276]">رقم الهاتف:</span><strong class="text-[#0c292d]">@(doc.Phone ?? "-")</strong></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="px-6 pb-6">
+                        <a asp-controller="Doctors" asp-action="Details" asp-route-id="@doc.DoctorId" class="group w-full py-3 rounded-full font-extrabold text-xs text-white hover:text-[#0a2a2e] flex items-center justify-center gap-1 transition bg-[#0d3236] hover:bg-[#c8f169]">
+                            <span>عرض المواعيد وحجز كشف</span>
+                            <i data-lucide="chevron-left" class="w-4 h-4 transition-transform group-hover:-translate-x-1"></i>
+                        </a>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+</div>

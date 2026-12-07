@@ -1,0 +1,197 @@
+﻿@model MediCare.Models.DoctorWorkspaceViewModel
+@{
+    ViewData["Title"] = "عيادة الطبيب والتوثيق السريري";
+    var selected = Model.SelectedAppointment;
+}
+
+<!-- Medora Doctor Header -->
+<section class="mc-medora-page-banner text-white py-9">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 flex flex-wrap justify-between items-center gap-4">
+        <div class="flex items-center gap-3.5">
+            <div class="w-12 h-12 rounded-2xl bg-[#c8f169]/15 text-[#c8f169] border border-[#c8f169]/35 flex items-center justify-center">
+                <i data-lucide="stethoscope" class="w-6 h-6"></i>
+            </div>
+            <div>
+                <span class="px-3 py-0.5 rounded-full text-[11px] font-bold bg-[#c8f169]/15 text-[#c8f169]">بوابة الطبيب السريرية</span>
+                <h1 class="text-xl sm:text-2xl font-bold text-white mt-1">@(Model.Doctor?.FullName ?? User.Identity?.Name) — @(Model.Doctor?.SpecializationName ?? "")</h1>
+            </div>
+        </div>
+        <div class="flex gap-2">
+            <a asp-controller="WorkingHours" asp-action="Index" class="mc-glass-pill hover:bg-white/15 px-4 py-2.5 rounded-full text-xs font-bold text-white flex items-center gap-1.5 transition">
+                <i data-lucide="clock" class="w-4 h-4 text-[#c8f169]"></i>
+                <span>ساعات العمل</span>
+            </a>
+            <a asp-controller="Appointments" asp-action="QueueDesk" class="px-5 py-2.5 rounded-full bg-[#c8f169] hover:bg-[#d5f682] text-[#0a2a2e] text-xs font-extrabold flex items-center gap-1.5 shadow-md transition">
+                <i data-lucide="ticket" class="w-4 h-4"></i>
+                <span>مكتب الطابور</span>
+            </a>
+        </div>
+    </div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Sidebar: Doctor's Real Appointments (4 Cols) -->
+        <div class="lg:col-span-4 bg-white rounded-2xl p-5 border border-[#dceae8] space-y-3 h-fit">
+            <div class="flex justify-between items-center">
+                <h2 class="text-sm font-extrabold text-slate-900">حجوزاتي (@Model.Appointments.Count)</h2>
+                <span class="text-[11px] font-bold text-slate-400">اضغط لاختيار مريض</span>
+            </div>
+            @if (!Model.Appointments.Any())
+            {
+                <p class="text-xs text-slate-500">لا توجد حجوزات مسجلة حالياً.</p>
+            }
+            else
+            {
+                <div class="space-y-2.5">
+                    @foreach (var apt in Model.Appointments)
+                    {
+                        bool isSelected = selected?.AppointmentId == apt.AppointmentId;
+                        <a asp-controller="MedicalRecords" asp-action="Workspace" asp-route-appointmentId="@apt.AppointmentId" class="block p-3.5 rounded-xl border transition @(isSelected ? "bg-[#eaf6f4] border-[#145d5e] border-2" : "bg-[#f4f8f7] border-[#dceae8] hover:bg-white")">
+                            <div class="flex justify-between items-center text-xs font-extrabold">
+                                <span>@apt.PatientName</span>
+                                <span class="px-2 py-0.5 rounded text-[10px] bg-white border border-[#dceae8]">@ArabicHelper.TranslateAppointmentStatus(apt.Status)</span>
+                            </div>
+                            <div class="text-[11px] text-slate-500 mt-1">@ArabicHelper.TranslateDay(apt.AppointmentDate.DayOfWeek.ToString()) @apt.AppointmentDate.ToString("yyyy-MM-dd") • @apt.StartTime.ToString("hh:mm tt") • حجز #@apt.AppointmentId</div>
+                        </a>
+                    }
+                </div>
+            }
+        </div>
+
+        <!-- Main Form: Save Medical Record + Prescription + Treatment Plan (8 Cols) -->
+        <div class="lg:col-span-8 bg-white rounded-2xl p-6 border border-[#dceae8] space-y-5">
+            @if (selected == null)
+            {
+                <div class="py-12 text-center text-sm font-bold text-slate-500">اختر حجزاً من القائمة الجانبية لتوثيق الكشف والروشتة والخطة العلاجية.</div>
+            }
+            else
+            {
+                <div class="flex flex-wrap justify-between items-center gap-3 pb-3 border-b border-slate-100">
+                    <div>
+                        <span class="text-xs font-bold text-slate-400">توثيق الحجز #@selected.AppointmentId</span>
+                        <h2 class="text-base font-extrabold text-slate-900">المريض: @selected.PatientName (@ArabicHelper.TranslateDay(selected.AppointmentDate.DayOfWeek.ToString()) @selected.AppointmentDate.ToString("yyyy-MM-dd") - @selected.StartTime.ToString("hh:mm tt"))</h2>
+                    </div>
+                    <span class="px-3 py-1 rounded-lg bg-[#e6f4f2] text-[#0c3d41] border border-[#cbe3df] text-xs font-bold">@ArabicHelper.TranslateAppointmentStatus(selected.Status)</span>
+                </div>
+
+                <form id="ws-clinical-form" asp-controller="MedicalRecords" asp-action="Create" method="post" class="space-y-5">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="AppointmentId" value="@selected.AppointmentId" />
+                    <input type="hidden" name="PatientId" value="@(Model.SelectedPatientId ?? 0)" />
+                    <input type="hidden" id="ws-meds-json" name="medicationsJson" value="[]" />
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">فصيلة الدم</label>
+                            <input name="BloodType" placeholder="O+" class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] text-xs font-bold" />
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">الحساسية</label>
+                            <input name="Allergies" placeholder="مثال: البنسلين" class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] text-xs font-bold" />
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">أمراض مزمنة</label>
+                            <input name="ChronicConditions" placeholder="مثال: ضغط الدم" class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] text-xs font-bold" />
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                        <div>
+                            <label class="block text-xs font-extrabold text-slate-800 mb-1">1. الأعراض *</label>
+                            <textarea name="Symptoms" rows="3" required placeholder="اكتب أعراض المريض..." class="w-full p-3 rounded-xl bg-[#f4f8f7] border border-[#dceae8] text-xs font-semibold"></textarea>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-extrabold text-slate-800 mb-1">2. التشخيص الطبي *</label>
+                            <textarea name="Diagnosis" rows="3" required placeholder="اكتب التشخيص الطبي..." class="w-full p-3 rounded-xl bg-[#f4f8f7] border border-[#dceae8] text-xs font-semibold"></textarea>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-extrabold text-slate-800 mb-1">ملاحظات الطبيب</label>
+                        <input name="Notes" placeholder="توصيات إضافية أو فحوصات مطلوبة..." class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] text-xs font-semibold" />
+                    </div>
+
+                    <!-- Dynamic Medications Builder -->
+                    <div class="p-4 rounded-2xl bg-[#f4f8f7] border border-[#dceae8] space-y-3">
+                        <div class="flex justify-between items-center">
+                            <h3 class="text-xs font-extrabold text-slate-900 flex items-center gap-1.5">
+                                <i data-lucide="pill" class="w-4 h-4 text-[#145d5e]"></i>
+                                <span>الروشتة الطبية (اختياري)</span>
+                            </h3>
+                            <button type="button" id="ws-add-med" class="px-3 py-1 rounded-lg text-xs font-bold border bg-white text-[#0c3d41] border-[#cbe3df]">+ إضافة دواء</button>
+                        </div>
+                        <div id="ws-meds-list" class="space-y-2"></div>
+                        <input name="prescriptionNotes" placeholder="ملاحظات إضافية على الروشتة..." class="w-full p-2 rounded-lg bg-white border border-[#dceae8] text-xs" />
+                    </div>
+
+                    <!-- Treatment Plan Section -->
+                    <div class="p-4 rounded-2xl border-2 bg-[#f0f9f8] border-[#cde5e2] space-y-3">
+                        <h3 class="text-xs font-extrabold flex items-center gap-1.5 text-[#0c3d41]">
+                            <i data-lucide="clipboard-list" class="w-4 h-4"></i>
+                            <span>الخطة العلاجية (اختياري)</span>
+                        </h3>
+                        <textarea name="planDescription" rows="2" placeholder="وصف الخطة العلاجية والأهداف وخطوات المتابعة..." class="w-full p-2.5 rounded-xl bg-white border border-[#dceae8] text-xs font-semibold"></textarea>
+                        <div class="grid grid-cols-2 gap-3">
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-600 mb-1">تاريخ البداية</label>
+                                <input name="planStartDate" type="date" value="@DateTime.Today.ToString("yyyy-MM-dd")" class="w-full p-2 rounded-xl bg-white border border-[#dceae8] text-xs font-bold" />
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-bold text-slate-600 mb-1">تاريخ المراجعة / النهاية</label>
+                                <input name="planEndDate" type="date" value="@DateTime.Today.AddDays(30).ToString("yyyy-MM-dd")" class="w-full p-2 rounded-xl bg-white border border-[#dceae8] text-xs font-bold" />
+                            </div>
+                        </div>
+                    </div>
+
+                    <button type="submit" class="w-full py-3.5 rounded-xl font-extrabold text-sm text-[#0a2a2e] shadow-md bg-[#c8f169] hover:bg-[#d5f682] transition">
+                        حفظ السجل الطبي والروشتة والخطة العلاجية ✓
+                    </button>
+                </form>
+            }
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+(function () {
+  const meds = [{ name: 'Concor 5mg', dosage: '5mg', frequency: 'مرة صباحاً', duration: '30 يوماً' }];
+  const listEl = document.getElementById('ws-meds-list');
+  const jsonInput = document.getElementById('ws-meds-json');
+  if (!listEl || !jsonInput) return;
+
+  function syncJson() {
+    const clean = meds.filter(function (m) { return m.name.trim() !== ''; });
+    jsonInput.value = JSON.stringify(clean);
+  }
+
+  function renderMeds() {
+    listEl.innerHTML = meds.map(function (m, i) {
+      return (
+        '<div class="grid grid-cols-1 sm:grid-cols-12 gap-2 text-xs">' +
+          '<input data-i="' + i + '" data-f="name" value="' + m.name + '" placeholder="اسم الدواء" class="ws-med-inp sm:col-span-4 p-2 rounded-lg bg-white border border-[#dceae8] font-bold" />' +
+          '<input data-i="' + i + '" data-f="dosage" value="' + m.dosage + '" placeholder="الجرعة" class="ws-med-inp sm:col-span-2 p-2 rounded-lg bg-white border border-[#dceae8]" />' +
+          '<input data-i="' + i + '" data-f="frequency" value="' + m.frequency + '" placeholder="التكرار" class="ws-med-inp sm:col-span-3 p-2 rounded-lg bg-white border border-[#dceae8]" />' +
+          '<input data-i="' + i + '" data-f="duration" value="' + m.duration + '" placeholder="المدة" class="ws-med-inp sm:col-span-3 p-2 rounded-lg bg-white border border-[#dceae8]" />' +
+        '</div>'
+      );
+    }).join('');
+    listEl.querySelectorAll('.ws-med-inp').forEach(function (inp) {
+      inp.addEventListener('input', function () {
+        meds[Number(inp.getAttribute('data-i'))][inp.getAttribute('data-f')] = inp.value;
+        syncJson();
+      });
+    });
+    syncJson();
+  }
+
+  renderMeds();
+  document.getElementById('ws-add-med').addEventListener('click', function () {
+    meds.push({ name: '', dosage: '', frequency: 'مرتين يومياً', duration: '14 يوماً' });
+    renderMeds();
+  });
+})();
+</script>
+}

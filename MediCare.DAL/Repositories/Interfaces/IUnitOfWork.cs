@@ -1,4 +1,6 @@
-﻿using MediCare.DAL.Entities;
+using System.Data;
+using MediCare.DAL.Entities;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace MediCare.DAL.Repositories.Interfaces
 {
@@ -16,5 +18,8 @@ namespace MediCare.DAL.Repositories.Interfaces
         IGenericRepository<TreatmentPlan> TreatmentPlans { get; }
 
         Task<int> CompleteAsync();
+
+        // فتح Transaction لما نحتاج أكتر من عملية تتحفظ مع بعض
+        Task<IDbContextTransaction> BeginTransactionAsync(IsolationLevel isolationLevel = IsolationLevel.Serializable);
     }
 }

@@ -1,6 +1,9 @@
-﻿using MediCare.DAL.Data;
+using System.Data;
+using MediCare.DAL.Data;
 using MediCare.DAL.Entities;
 using MediCare.DAL.Repositories.Interfaces;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace MediCare.DAL.Repositories.Implementations
 {
@@ -38,6 +41,12 @@ namespace MediCare.DAL.Repositories.Implementations
         public async Task<int> CompleteAsync()
         {
             return await _context.SaveChangesAsync();
+        }
+
+        public async Task<IDbContextTransaction> BeginTransactionAsync(IsolationLevel isolationLevel = IsolationLevel.Serializable)
+        {
+            // بنفتح الترنزكشن بعزل Serializable عشان أرقام الطابور ما تتكررش لو اتنين حجزوا في نفس اللحظة
+            return await _context.Database.BeginTransactionAsync(isolationLevel);
         }
 
         public void Dispose()

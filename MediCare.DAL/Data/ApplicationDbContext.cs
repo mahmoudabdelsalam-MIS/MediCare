@@ -1,4 +1,4 @@
-﻿using MediCare.DAL.Entities;
+using MediCare.DAL.Entities;
 using Microsoft.EntityFrameworkCore;
 
 namespace MediCare.DAL.Data
@@ -89,6 +89,13 @@ namespace MediCare.DAL.Data
                 .HasOne(p => p.Doctor)
                 .WithMany(d => d.Prescriptions)
                 .HasForeignKey(p => p.DoctorId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            // منع مسح التخصص لو فيه دكاترة (بدل الـ Cascade اللي كان بيمسحهم)
+            modelBuilder.Entity<Doctor>()
+                .HasOne(d => d.Specialization)
+                .WithMany(s => s.Doctors)
+                .HasForeignKey(d => d.SpecializationId)
                 .OnDelete(DeleteBehavior.Restrict);
 
             // 4. Self-Referencing Relationship (متابعة الكشوفات)

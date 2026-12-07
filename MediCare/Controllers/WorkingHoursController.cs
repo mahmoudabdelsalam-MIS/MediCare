@@ -1,73 +1,96 @@
 using System.Security.Claims;
 using MediCare.BLL.DTOs;
 using MediCare.BLL.Services.Interfaces;
+using MediCare.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace MediCare.Controllers
 {
-    [ApiController]
-    [Route("api/[controller]")]
-    public class WorkingHoursController : ControllerBase
+    [Authorize(Roles = "Admin,Doctor")]
+    public class WorkingHoursController : Controller
     {
-        private readonly IWorkingHourService _service;
+        private readonly IWorkingHourService _workingHourService;
+        private readonly IDoctorService _doctorService;
 
-        public WorkingHoursController(IWorkingHourService service)
+        public WorkingHoursController(IWorkingHourService workingHourService, IDoctorService doctorService)
         {
-            _service = service;
+            _workingHourService = workingHourService;
+            _doctorService = doctorService;
         }
 
-        /// <summary>مواعيد عمل دكتور معين (للمستخدمين المسجلين)</summary>
-        [Authorize]
-        [HttpGet("doctor/{doctorId:int}")]
-        public async Task<IActionResult> GetByDoctor(int doctorId)
+        [HttpGet]
+        public async Task<IActionResult> Index(int? doctorId)
         {
-            return Ok(await _service.GetByDoctorIdAsync(doctorId));
+            var allDoctors = (await _doctorService.GetAllAsync()).ToList();
+            int targetDoctorId;
+
+            if (User.IsInRole("Doctor") && !User.IsInRole("Admin"))
+            {
+                if (!int.TryParse(User.FindFirstValue("DoctorId"), out targetDoctorId))
+                    return Forbid();
+            }
+            else
+            {
+                targetDoctorId = doctorId ?? allDoctors.FirstOrDefault()?.DoctorId ?? 0;
+            }
+
+            var vm = new WorkingHoursPageViewModel
+            {
+                Doctor = allDoctors.FirstOrDefault(d => d.DoctorId == targetDoctorId),
+                AllDoctors = allDoctors,
+                WorkingHours = targetDoctorId > 0
+                    ? (await _workingHourService.GetByDoctorIdAsync(targetDoctorId)).ToList()
+                    : new List<WorkingHourDto>()
+            };
+
+            return View(vm);
         }
 
-        /// <summary>إضافة ميعاد عمل (Admin، أو الدكتور لنفسه فقط)</summary>
-        [Authorize(Roles = "Admin,Doctor")]
         [HttpPost]
-        public async Task<IActionResult> Add([FromBody] CreateWorkingHourDto dto)
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Add(CreateWorkingHourDto dto)
         {
-            if (!ModelState.IsValid) return BadRequest(ModelState);
+            if (User.IsInRole("Doctor") && !User.IsInRole("Admin"))
+            {
+                if (!int.TryParse(User.FindFirstValue("DoctorId"), out int myDocId)) return Forbid();
+                dto.DoctorId = myDocId;
+            }
 
-            if (User.IsInRole("Doctor") && !IsOwnDoctorId(dto.DoctorId))
-                return Forbid();
+            if (!ModelState.IsValid)
+            {
+                TempData["Error"] = "يرجى التأكد من صحة بيانات ساعات العمل.";
+                return RedirectToAction(nameof(Index), new { doctorId = dto.DoctorId });
+            }
 
             try
             {
-                var created = await _service.AddWorkingHourAsync(dto);
-                return Ok(created);
+                await _workingHourService.AddWorkingHourAsync(dto);
+                TempData["Success"] = $"تمت إضافة ميعاد عمل يوم {ArabicHelper.TranslateDay(dto.DayOfWeek)} بنجاح.";
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = ex.Message });
+                TempData["Error"] = ex.Message;
             }
+
+            return RedirectToAction(nameof(Index), new { doctorId = dto.DoctorId });
         }
 
-        [Authorize(Roles = "Admin,Doctor")]
-        [HttpDelete("{id:int}")]
-        public async Task<IActionResult> Delete(int id)
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Delete(int id, int? doctorId)
         {
-            // الدكتور بيحذف بس مواعيده هو
-            if (User.IsInRole("Doctor"))
+            if (User.IsInRole("Doctor") && !User.IsInRole("Admin"))
             {
-                var claim = User.FindFirstValue("DoctorId");
-                if (!int.TryParse(claim, out var myDoctorId)) return Forbid();
-                var mine = await _service.GetByDoctorIdAsync(myDoctorId);
+                if (!int.TryParse(User.FindFirstValue("DoctorId"), out int myDocId)) return Forbid();
+                var mine = await _workingHourService.GetByDoctorIdAsync(myDocId);
                 if (!mine.Any(w => w.WorkingHourId == id)) return Forbid();
+                doctorId = myDocId;
             }
 
-            var ok = await _service.DeleteWorkingHourAsync(id);
-            if (!ok) return NotFound(new { message = "الميعاد غير موجود." });
-            return Ok(new { message = "تم حذف الميعاد بنجاح." });
-        }
-
-        private bool IsOwnDoctorId(int doctorId)
-        {
-            var claim = User.FindFirstValue("DoctorId");
-            return int.TryParse(claim, out var id) && id == doctorId;
+            var ok = await _workingHourService.DeleteWorkingHourAsync(id);
+            TempData[ok ? "Success" : "Error"] = ok ? "تم حذف ميعاد العمل بنجاح." : "الميعاد غير موجود.";
+            return RedirectToAction(nameof(Index), new { doctorId });
         }
     }
 }

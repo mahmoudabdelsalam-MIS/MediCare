@@ -6,14 +6,14 @@ using Microsoft.Extensions.DependencyInjection;
 namespace MediCare.BLL.Helpers
 {
     /// <summary>
-    /// بيملى الداتابيز ببيانات تجريبية (Admin + تخصصات + دكاترة + مواعيد شغل + مريض + حجز) أول ما المشروع يشتغل.
-    /// آمن للتشغيل أكتر من مرة: بيتأكد قبل كل إضافة إن البيانات مش موجودة.
+    /// بيملى الداتابيز ببيانات تجريبية عربية (Admin + موظف استقبال + تخصصات عربية + دكاترة + مواعيد شغل + مريض + حجز)
     /// </summary>
     public static class DbInitializer
     {
-        // بيانات الدخول التجريبية (للتجربة فقط - غيّرها قبل أى تسليم حقيقى)
         public const string AdminEmail = "admin@medicare.com";
         public const string AdminPassword = "Admin@123";
+        public const string ReceptionistEmail = "reception@medicare.com";
+        public const string ReceptionistPassword = "Reception@123";
         public const string DoctorPassword = "Doctor@123";
         public const string PatientEmail = "patient@medicare.com";
         public const string PatientPassword = "Patient@123";
@@ -21,76 +21,110 @@ namespace MediCare.BLL.Helpers
         public static async Task SeedAsync(IServiceProvider services)
         {
             var context = services.GetRequiredService<ApplicationDbContext>();
-
-            // يطبق أى Migrations لسه متطبقتش (بيعمل الداتابيز لو مش موجودة)
             await context.Database.MigrateAsync();
 
-            await SeedAdminAsync(context);
-            var specializations = await SeedSpecializationsAsync(context);
+            await SeedAdminAndReceptionistAsync(context);
+            var specializations = await SeedSpecializationsArabicAsync(context);
             await SeedDoctorsAsync(context, specializations);
             await SeedPatientAndAppointmentAsync(context);
         }
 
-        // ---------------------------------------------------------------- Admin
-        private static async Task SeedAdminAsync(ApplicationDbContext context)
+        private static async Task SeedAdminAndReceptionistAsync(ApplicationDbContext context)
         {
-            if (await context.ApplicationUsers.AnyAsync(u => u.Email == AdminEmail))
-                return;
-
-            context.ApplicationUsers.Add(new ApplicationUser
+            if (!await context.ApplicationUsers.AnyAsync(u => u.Email == AdminEmail))
             {
-                FullName = "System Admin",
-                Email = AdminEmail,
-                PasswordHash = PasswordHasher.HashPassword(AdminPassword),
-                Phone = "01000000000",
-                Role = "Admin",
-                AccountStatus = "Active",
-                CreatedAt = DateTime.UtcNow
-            });
+                context.ApplicationUsers.Add(new ApplicationUser
+                {
+                    FullName = "مدير النظام",
+                    Email = AdminEmail,
+                    PasswordHash = PasswordHasher.HashPassword(AdminPassword),
+                    Phone = "01000000000",
+                    Role = "Admin",
+                    AccountStatus = "Active",
+                    CreatedAt = DateTime.UtcNow
+                });
+            }
 
-            await context.SaveChangesAsync();
-        }
-
-        // ------------------------------------------------------ Specializations
-        private static async Task<Dictionary<string, Specialization>> SeedSpecializationsAsync(ApplicationDbContext context)
-        {
-            var wanted = new (string Name, string Description)[]
+            if (!await context.ApplicationUsers.AnyAsync(u => u.Email == ReceptionistEmail))
             {
-                ("Cardiology", "Heart and blood vessel diseases"),
-                ("Pediatrics", "Medical care for infants, children and adolescents"),
-                ("Dermatology", "Skin, hair and nail conditions"),
-                ("Orthopedics", "Bones, joints and muscles"),
-                ("Neurology", "Brain, spinal cord and nervous system disorders"),
-                ("Internal Medicine", "General adult medicine and chronic diseases")
-            };
-
-            var existingNames = await context.Specializations.Select(s => s.Name).ToListAsync();
-
-            foreach (var (name, description) in wanted)
-            {
-                if (!existingNames.Contains(name))
-                    context.Specializations.Add(new Specialization { Name = name, Description = description });
+                context.ApplicationUsers.Add(new ApplicationUser
+                {
+                    FullName = "موظف الاستقبال",
+                    Email = ReceptionistEmail,
+                    PasswordHash = PasswordHasher.HashPassword(ReceptionistPassword),
+                    Phone = "01099999999",
+                    Role = "Receptionist",
+                    AccountStatus = "Active",
+                    CreatedAt = DateTime.UtcNow
+                });
             }
 
             await context.SaveChangesAsync();
+        }
 
+        private static async Task<Dictionary<string, Specialization>> SeedSpecializationsArabicAsync(ApplicationDbContext context)
+        {
+            var wanted = new (string OldEn, string ArName, string ArDesc)[]
+            {
+                ("Cardiology", "أمراض القلب والأوعية الدموية", "تشخيص وعلاج أمراض القلب وارتفاع ضغط الدم والشرايين"),
+                ("Pediatrics", "طب الأطفال وحديثي الولادة", "رعاية شاملة للأطفال وحديثي الولادة ومتابعة النمو والتطعيمات"),
+                ("Dermatology", "الأمراض الجلدية والتجميل", "علاج أمراض الجلد والحساسية والإكزيما والعلاج بالليزر"),
+                ("Orthopedics", "جراحة العظام والمفاصل", "علاج آلام المفاصل والعمود الفقري وإصابات الملاعب"),
+                ("Neurology", "المخ والأعصاب", "تشخيص وعلاج الصداع النصفي والتهاب الأعصاب واضطرابات النوم"),
+                ("Internal Medicine", "الباطنة العامة والجهاز الهضمي", "علاج الأمراض الباطنية والسكري والغدد الصماء والجهاز الهضمي")
+            };
+
+            var existingAll = await context.Specializations.ToListAsync();
+
+            foreach (var (oldEn, arName, arDesc) in wanted)
+            {
+                // تحويل أي تخصص إنجليزي قديم في قاعدة البيانات إلى العربي تلقائياً
+                var oldMatch = existingAll.FirstOrDefault(s =>
+                    string.Equals(s.Name, oldEn, StringComparison.OrdinalIgnoreCase));
+                var arMatch = existingAll.FirstOrDefault(s => s.Name == arName);
+
+                if (oldMatch != null && arMatch == null)
+                {
+                    oldMatch.Name = arName;
+                    oldMatch.Description = arDesc;
+                    context.Specializations.Update(oldMatch);
+                }
+                else if (arMatch == null)
+                {
+                    context.Specializations.Add(new Specialization
+                    {
+                        Name = arName,
+                        Description = arDesc
+                    });
+                }
+            }
+
+            await context.SaveChangesAsync();
             return await context.Specializations.ToDictionaryAsync(s => s.Name);
         }
 
-        // --------------------------------------------------------------- Doctors
         private static async Task SeedDoctorsAsync(ApplicationDbContext context, Dictionary<string, Specialization> specs)
         {
             var doctors = new (string FullName, string Email, string Phone, string Spec, decimal Fee, int Years)[]
             {
-                ("Dr. Ahmed Hassan", "dr.ahmed@medicare.com", "01011111111", "Cardiology", 400m, 12),
-                ("Dr. Sara Mostafa", "dr.sara@medicare.com", "01022222222", "Pediatrics", 300m, 8),
-                ("Dr. Omar Khaled", "dr.omar@medicare.com", "01033333333", "Dermatology", 350m, 10)
+                ("د. أحمد حسن", "dr.ahmed@medicare.com", "01011111111", "أمراض القلب والأوعية الدموية", 400m, 12),
+                ("د. سارة مصطفى", "dr.sara@medicare.com", "01022222222", "طب الأطفال وحديثي الولادة", 300m, 8),
+                ("د. عمر خالد", "dr.omar@medicare.com", "01033333333", "الأمراض الجلدية والتجميل", 350m, 10)
             };
 
             foreach (var d in doctors)
             {
-                if (await context.ApplicationUsers.AnyAsync(u => u.Email == d.Email))
+                var existingUser = await context.ApplicationUsers.FirstOrDefaultAsync(u => u.Email == d.Email);
+                if (existingUser != null)
+                {
+                    // تعريب الاسم لو كان محفوظ إنجليزي مسبقاً
+                    if (existingUser.FullName.StartsWith("Dr.", StringComparison.OrdinalIgnoreCase))
+                    {
+                        existingUser.FullName = d.FullName;
+                        context.ApplicationUsers.Update(existingUser);
+                    }
                     continue;
+                }
 
                 var doctor = new Doctor
                 {
@@ -110,7 +144,6 @@ namespace MediCare.BLL.Helpers
                     IsActive = true
                 };
 
-                // مواعيد الشغل: السبت والاثنين والأربعاء من 9 الصبح لـ 5 العصر، الكشف 30 دقيقة
                 foreach (var day in new[] { "Saturday", "Monday", "Wednesday" })
                 {
                     doctor.WorkingHours.Add(new WorkingHour
@@ -128,7 +161,6 @@ namespace MediCare.BLL.Helpers
             await context.SaveChangesAsync();
         }
 
-        // ------------------------------------------- Patient + حجز تجريبى للدكتور الأول
         private static async Task SeedPatientAndAppointmentAsync(ApplicationDbContext context)
         {
             var patient = await context.Patients
@@ -141,7 +173,7 @@ namespace MediCare.BLL.Helpers
                 {
                     User = new ApplicationUser
                     {
-                        FullName = "Mohamed Ali",
+                        FullName = "محمد علي",
                         Email = PatientEmail,
                         PasswordHash = PasswordHasher.HashPassword(PatientPassword),
                         Phone = "01044444444",
@@ -151,15 +183,20 @@ namespace MediCare.BLL.Helpers
                     },
                     DateOfBirth = new DateOnly(1995, 5, 15),
                     Gender = "Male",
-                    Address = "Alexandria, Egypt",
+                    Address = "الإسكندرية، مصر",
                     EmergencyContact = "01055555555"
                 };
 
                 context.Patients.Add(patient);
                 await context.SaveChangesAsync();
             }
+            else if (patient.User.FullName == "Mohamed Ali")
+            {
+                patient.User.FullName = "محمد علي";
+                patient.Address = "الإسكندرية، مصر";
+                await context.SaveChangesAsync();
+            }
 
-            // حجز تجريبى واحد عشان نقدر نجرب كتابة الكشف والروشتة من غير ما نستنى باقى الفريق
             var firstDoctor = await context.Doctors
                 .Include(d => d.User)
                 .FirstOrDefaultAsync(d => d.User.Email == "dr.ahmed@medicare.com");

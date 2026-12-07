@@ -1,0 +1,148 @@
+﻿@model MediCare.Models.WorkingHoursPageViewModel
+@{
+    ViewData["Title"] = "ساعات العمل";
+    var days = new[] { "Saturday", "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday" };
+}
+
+<section class="mc-medora-page-banner text-white py-9">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 flex flex-wrap justify-between items-center gap-4">
+        <div>
+            <span class="px-3 py-1 rounded-full text-xs font-bold bg-[#c8f169]/15 text-[#c8f169]">جدول ساعات العمل الأسبوعية</span>
+            <h1 class="text-2xl sm:text-3xl font-bold text-white mt-2">
+                مواعيد عمل: @(Model.Doctor?.FullName ?? "الطبيب")
+            </h1>
+            <p class="text-xs text-white/75 mt-1">يتحقق نظام الحجز تلقائياً من هذه الساعات قبل قبول أي حجز جديد.</p>
+        </div>
+
+        @if (User.IsInRole("Admin") && Model.AllDoctors.Any())
+        {
+            <form asp-controller="WorkingHours" asp-action="Index" method="get" class="flex items-center gap-2 text-[#0c292d]">
+                <label class="text-xs font-bold text-white/80">اختر الطبيب:</label>
+                <select name="doctorId" onchange="this.form.submit()" class="p-2.5 rounded-xl bg-white border border-[#dceae8] text-xs font-bold">
+                    @foreach (var d in Model.AllDoctors)
+                    {
+                        <option value="@d.DoctorId" selected="@(Model.Doctor?.DoctorId == d.DoctorId)">@d.FullName (@d.SpecializationName)</option>
+                    }
+                </select>
+            </form>
+        }
+    </div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Current Working Hours (7 Cols) -->
+        <div class="lg:col-span-7 bg-white rounded-2xl p-6 border border-[#dceae8] space-y-4">
+            <h2 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                <i data-lucide="clock" class="w-5 h-5 text-[#145d5e]"></i>
+                <span>ساعات العمل المسجلة (@Model.WorkingHours.Count)</span>
+            </h2>
+            @if (!Model.WorkingHours.Any())
+            {
+                <p class="text-xs text-slate-500">لا توجد ساعات عمل مسجلة لهذا الطبيب بعد.</p>
+            }
+            else
+            {
+                <div class="space-y-2.5">
+                    @foreach (var wh in Model.WorkingHours)
+                    {
+                        <div class="p-4 rounded-xl bg-[#f4f8f7] border border-[#dceae8] flex flex-wrap justify-between items-center gap-3">
+                            <div class="flex items-center gap-4">
+                                <span class="px-3 py-1 rounded-lg bg-[#e6f4f2] text-[#0c3d41] border border-[#cbe3df] text-xs font-extrabold w-28 text-center">@ArabicHelper.TranslateDay(wh.DayOfWeek)</span>
+                                <div class="text-xs font-bold text-slate-800">
+                                    @wh.StartTime.ToString("hh:mm tt") — @wh.EndTime.ToString("hh:mm tt")
+                                    <span class="text-slate-400 mr-2">(مدة الكشف: @wh.SlotDurationMinutes دقيقة)</span>
+                                </div>
+                            </div>
+                            <form asp-controller="WorkingHours" asp-action="Delete" method="post">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@wh.WorkingHourId" />
+                                <input type="hidden" name="doctorId" value="@wh.DoctorId" />
+                                <button type="submit" class="px-3 py-1.5 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-xs font-bold hover:bg-rose-100 flex items-center gap-1">
+                                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                                    <span>حذف</span>
+                                </button>
+                            </form>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+
+        <!-- Add Working Hour Form (5 Cols) -->
+        <div class="lg:col-span-5 bg-white rounded-2xl p-6 border border-[#dceae8] space-y-4 h-fit">
+            <h2 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                <i data-lucide="plus" class="w-5 h-5 text-[#145d5e]"></i>
+                <span>إضافة ميعاد عمل جديد</span>
+            </h2>
+
+            @if (Model.Doctor != null)
+            {
+                <form asp-controller="WorkingHours" asp-action="Add" method="post" class="space-y-4">
+                    @Html.AntiForgeryToken()
+                    <input type="hidden" name="DoctorId" value="@Model.Doctor.DoctorId" />
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">يوم الأسبوع</label>
+                        <select name="DayOfWeek" required class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] text-xs font-bold">
+                            @foreach (var day in days)
+                            {
+                                <option value="@day">@ArabicHelper.TranslateDay(day)</option>
+                            }
+                        </select>
+                    </div>
+
+                    @{
+                        var timeSlots = new List<(string Val, string Label)>();
+                        for (int h = 7; h <= 23; h++)
+                        {
+                            foreach (var m in new[] { 0, 30 })
+                            {
+                                var val = $"{h:D2}:{m:D2}";
+                                var h12 = h == 0 ? 12 : (h > 12 ? h - 12 : h);
+                                var period = h < 12 ? "صباحاً" : "مساءً";
+                                timeSlots.Add((val, $"{h12:D2}:{m:D2} {period}"));
+                            }
+                        }
+                    }
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">وقت البداية</label>
+                            <select name="StartTime" required class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] text-xs font-bold">
+                                @foreach (var slot in timeSlots)
+                                {
+                                    <option value="@slot.Val" selected="@(slot.Val == "09:00")">@slot.Label</option>
+                                }
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-bold text-slate-700 mb-1">وقت النهاية</label>
+                            <select name="EndTime" required class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] text-xs font-bold">
+                                @foreach (var slot in timeSlots)
+                                {
+                                    <option value="@slot.Val" selected="@(slot.Val == "17:00")">@slot.Label</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">مدة الكشف الواحد (دقيقة)</label>
+                        <select name="SlotDurationMinutes" class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] text-xs font-bold">
+                            <option value="15">15 دقيقة</option>
+                            <option value="20">20 دقيقة</option>
+                            <option value="30" selected>30 دقيقة</option>
+                            <option value="45">45 دقيقة</option>
+                            <option value="60">60 دقيقة</option>
+                        </select>
+                    </div>
+
+                    <button type="submit" class="w-full py-3 rounded-full font-extrabold text-xs text-[#0a2a2e] bg-[#c8f169] hover:bg-[#d5f682] shadow-md transition">
+                        حفظ ميعاد العمل
+                    </button>
+                </form>
+            }
+        </div>
+    </div>
+</div>

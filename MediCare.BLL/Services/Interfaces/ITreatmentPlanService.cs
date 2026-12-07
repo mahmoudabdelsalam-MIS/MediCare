@@ -1,4 +1,4 @@
-﻿using MediCare.BLL.DTOs;
+using MediCare.BLL.DTOs;
 
 namespace MediCare.BLL.Services.Interfaces
 {
@@ -7,6 +7,7 @@ namespace MediCare.BLL.Services.Interfaces
     {
         Task<IEnumerable<TreatmentPlanDto>> GetByMedicalRecordIdAsync(int medicalRecordId);
         Task<TreatmentPlanDto> CreatePlanAsync(CreateTreatmentPlanDto dto);
+        Task<TreatmentPlanDto?> GetByIdAsync(int planId);
         Task<bool> CompletePlanAsync(int planId); // تحديد إن خطة العلاج خلصت بنجاح
     }
 }

@@ -54,6 +54,12 @@ namespace MediCare.BLL.Services.Implementations
 
         public async Task<AuthResponseDto> RegisterPatientAsync(CreatePatientDto dto)
         {
+            // تاريخ الميلاد لازم يكون تاريخ حقيقي في الماضي
+            if (dto.DateOfBirth == default || dto.DateOfBirth >= DateOnly.FromDateTime(DateTime.Today))
+            {
+                throw new InvalidOperationException("تاريخ الميلاد غير صحيح. لازم يكون تاريخ في الماضي.");
+            }
+
             // التحقق من عدم تكرار البريد الإلكتروني
             var existingUser = await _unitOfWork.Users.FirstOrDefaultAsync(u => u.Email == dto.Email);
             if (existingUser != null)
@@ -110,6 +116,15 @@ namespace MediCare.BLL.Services.Implementations
                 : "Active";
 
             _unitOfWork.Users.Update(user);
+
+            // لو المستخدم ده دكتور، بنوقف/بنشغل بروفايل الدكتور معاه عشان الحالتين ما يتناقضوش
+            var doctor = await _unitOfWork.Doctors.FirstOrDefaultAsync(d => d.UserId == userId);
+            if (doctor != null)
+            {
+                doctor.IsActive = string.Equals(user.AccountStatus, "Active", StringComparison.OrdinalIgnoreCase);
+                _unitOfWork.Doctors.Update(doctor);
+            }
+
             await _unitOfWork.CompleteAsync();
             return true;
         }

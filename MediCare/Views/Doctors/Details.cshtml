@@ -1,0 +1,185 @@
+@using MediCare.Models
+@model MediCare.Models.DoctorDetailsViewModel
+@{
+    ViewData["Title"] = Model.Doctor.FullName;
+    var doc = Model.Doctor;
+    var firstShift = Model.WorkingHours.FirstOrDefault();
+    var slotDuration = firstShift?.SlotDurationMinutes ?? 30;
+    var generatedSlots = new List<(string Start, string End, string Label)>();
+    if (firstShift != null)
+    {
+        var t = firstShift.StartTime;
+        while (t.AddMinutes(slotDuration) <= firstShift.EndTime)
+        {
+            var end = t.AddMinutes(slotDuration);
+            generatedSlots.Add((t.ToString("HH:mm"), end.ToString("HH:mm"), t.ToString("hh:mm tt")));
+            t = end;
+        }
+    }
+    var arabicDays = string.Join(" • ", Model.WorkingHours.Select(w => ArabicHelper.TranslateDay(w.DayOfWeek)));
+}
+
+<!-- Medora Dark Emerald Doctor Banner -->
+<section class="mc-medora-page-banner text-white py-9">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 space-y-3">
+        <div class="flex items-center gap-2 text-xs font-medium text-white/70">
+            <a asp-controller="Doctors" asp-action="Index" class="hover:text-[#c8f169] transition">دليل الأطباء</a>
+            <span>/</span>
+            <span class="text-white font-bold">@doc.FullName</span>
+        </div>
+        <div class="flex flex-wrap justify-between items-center gap-4">
+            <div class="flex items-center gap-4">
+                <div class="w-16 h-16 rounded-2xl bg-[#c8f169]/15 border border-[#c8f169]/35 text-[#c8f169] flex items-center justify-center shadow-sm">
+                    <i data-lucide="stethoscope" class="w-7 h-7"></i>
+                </div>
+                <div>
+                    <span class="inline-flex items-center gap-1.5 px-3 py-0.5 rounded-full text-[11px] font-bold bg-[#c8f169]/15 text-[#c8f169]">
+                        <span>@doc.SpecializationName</span>
+                    </span>
+                    <h1 class="text-2xl sm:text-3xl font-bold text-white mt-1">@doc.FullName</h1>
+                    <p class="text-xs font-medium text-white/75 flex items-center gap-1.5 mt-0.5">
+                        <i data-lucide="phone-call" class="w-3.5 h-3.5 text-[#c8f169]"></i>
+                        <span>@(doc.Phone ?? "متاح بالعيادة")</span>
+                    </p>
+                </div>
+            </div>
+            <div class="mc-glass-pill px-5 py-3 rounded-2xl text-center">
+                <div class="text-[11px] text-white/70">سعر الكشف</div>
+                <div class="text-xl font-extrabold text-[#c8f169]">@doc.ConsultationFee ج.م</div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 py-8">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-7 space-y-6">
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                <div class="p-4 rounded-2xl bg-white border border-[#dceae8]">
+                    <div class="text-[11px] text-[#587276] font-semibold">سعر الكشف</div>
+                    <div class="text-lg font-extrabold text-[#0c292d] mt-0.5">@doc.ConsultationFee ج.م</div>
+                </div>
+                <div class="p-4 rounded-2xl bg-white border border-[#dceae8]">
+                    <div class="text-[11px] text-[#587276] font-semibold">سنوات الخبرة</div>
+                    <div class="text-lg font-extrabold text-[#0c292d] mt-0.5">@doc.YearsOfExperience سنة</div>
+                </div>
+                <div class="p-4 rounded-2xl bg-white border border-[#dceae8]">
+                    <div class="text-[11px] text-[#587276] font-semibold">مدة الجلسة</div>
+                    <div class="text-lg font-extrabold text-[#0c292d] mt-0.5">@slotDuration دقيقة</div>
+                </div>
+            </div>
+
+            <!-- Arabic Working Hours -->
+            <div class="bg-white rounded-3xl p-6 border border-[#dceae8] space-y-4">
+                <h2 class="text-base font-extrabold text-[#0c292d] flex items-center gap-2">
+                    <i data-lucide="clock" class="w-5 h-5 text-[#145d5e]"></i>
+                    <span>مواعيد عمل الطبيب الأسبوعية</span>
+                </h2>
+                @if (!Model.WorkingHours.Any())
+                {
+                    <p class="text-xs text-[#587276]">لم يتم تحديد مواعيد عمل لهذا الطبيب بعد.</p>
+                }
+                else
+                {
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        @foreach (var wh in Model.WorkingHours)
+                        {
+                            <div class="p-3.5 rounded-2xl bg-[#f4f8f7] border border-[#dceae8] flex justify-between items-center text-xs">
+                                <span class="font-extrabold text-[#0c292d]">@ArabicHelper.TranslateDay(wh.DayOfWeek)</span>
+                                <span class="font-bold text-[#145d5e]">@wh.StartTime.ToString("hh:mm tt") - @wh.EndTime.ToString("hh:mm tt")</span>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+
+            @if (Model.ExistingAppointments.Any())
+            {
+                <div class="bg-white rounded-3xl p-6 border border-[#dceae8] space-y-3">
+                    <h2 class="text-sm font-extrabold text-[#0c292d] flex items-center gap-2">
+                        <i data-lucide="calendar" class="w-4 h-4 text-[#145d5e]"></i>
+                        <span>المواعيد المحجوزة حالياً لدى الطبيب</span>
+                    </h2>
+                    <div class="flex flex-wrap gap-2">
+                        @foreach (var a in Model.ExistingAppointments.Take(10))
+                        {
+                            <span class="px-3 py-1.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] text-xs font-bold text-[#587276] line-through">
+                                @ArabicHelper.TranslateDay(a.AppointmentDate.DayOfWeek.ToString()) @a.AppointmentDate.ToString("yyyy-MM-dd") • @a.StartTime.ToString("HH:mm")
+                            </span>
+                        }
+                    </div>
+                </div>
+            }
+        </div>
+
+        <!-- Booking Form (5 Cols) -->
+        <div class="lg:col-span-5">
+            <form asp-controller="Appointments" asp-action="Book" method="post" class="bg-white rounded-3xl p-6 border border-[#b9dfda] shadow-xl space-y-5">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="DoctorId" value="@doc.DoctorId" />
+
+                <div class="pb-3 border-b border-slate-100">
+                    <span class="px-3 py-1 rounded-full text-[11px] font-bold bg-[#e6f4f2] text-[#0f4d52]">حجز موعد مؤكد</span>
+                    <h2 class="text-lg font-extrabold text-[#0c292d] mt-1.5">اختر تاريخ وساعة الكشف</h2>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-extrabold text-[#0c292d] mb-1.5">1. تاريخ الزيارة (أيام التواجد: @arabicDays):</label>
+                    <input name="AppointmentDate" type="date" required value="@Model.SuggestedDate.ToString("yyyy-MM-dd")" min="@DateTime.Today.ToString("yyyy-MM-dd")" class="w-full p-3 rounded-xl bg-[#f4f8f7] border border-[#d5e5e3] text-xs font-bold" />
+                </div>
+
+                <div>
+                    <label class="block text-xs font-extrabold text-[#0c292d] mb-2">2. اختر وقت الكشف (@slotDuration دقيقة):</label>
+                    <input type="hidden" id="book-start-time" name="StartTime" value="@(generatedSlots.FirstOrDefault().Start ?? "10:00")" />
+                    <input type="hidden" id="book-end-time" name="EndTime" value="@(generatedSlots.FirstOrDefault().End ?? "10:30")" />
+
+                    <div class="grid grid-cols-3 gap-2 max-h-56 overflow-y-auto p-1">
+                        @for (int i = 0; i < generatedSlots.Count; i++)
+                        {
+                            var s = generatedSlots[i];
+                            var cls = i == 0
+                                ? "bg-[#0d3236] text-[#c8f169] border-transparent shadow-sm"
+                                : "bg-[#f4f8f7] text-[#0c292d] border-[#dceae8] hover:bg-white hover:border-[#145d5e]";
+                            <button type="button" data-start="@s.Start" data-end="@s.End" class="doc-slot-btn py-2 px-2.5 rounded-xl text-xs font-extrabold border transition @cls">
+                                @s.Label
+                            </button>
+                        }
+                    </div>
+                </div>
+
+                <div class="p-3.5 rounded-2xl bg-[#f4f8f7] border border-[#dceae8] text-xs flex justify-between items-center">
+                    <span class="text-[#587276] font-bold">سعر الكشف:</span>
+                    <span class="text-base font-extrabold text-[#0c292d]">@doc.ConsultationFee ج.م</span>
+                </div>
+
+                @if (User.Identity?.IsAuthenticated == true && User.IsInRole("Patient"))
+                {
+                    <button type="submit" class="w-full py-3.5 rounded-full font-extrabold text-sm text-[#0a2a2e] shadow-md bg-[#c8f169] hover:bg-[#d5f682] transition">
+                        تأكيد حجز الموعد الآن
+                    </button>
+                }
+                else
+                {
+                    <a asp-controller="Account" asp-action="Login" asp-route-returnUrl="@Url.Action("Details", "Doctors", new { id = doc.DoctorId })" class="block w-full text-center py-3.5 rounded-full font-extrabold text-sm text-[#0a2a2e] shadow-md bg-[#c8f169] hover:bg-[#d5f682] transition">
+                        سجّل الدخول كمريض لتأكيد الحجز
+                    </a>
+                }
+            </form>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+document.querySelectorAll('.doc-slot-btn').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    document.querySelectorAll('.doc-slot-btn').forEach(function (b) {
+      b.className = 'doc-slot-btn py-2 px-2.5 rounded-xl text-xs font-extrabold border transition bg-[#f4f8f7] text-[#0c292d] border-[#dceae8] hover:bg-white hover:border-[#145d5e]';
+    });
+    btn.className = 'doc-slot-btn py-2 px-2.5 rounded-xl text-xs font-extrabold border transition bg-[#0d3236] text-[#c8f169] border-transparent shadow-sm';
+    document.getElementById('book-start-time').value = btn.getAttribute('data-start');
+    document.getElementById('book-end-time').value = btn.getAttribute('data-end');
+  });
+});
+</script>
+}

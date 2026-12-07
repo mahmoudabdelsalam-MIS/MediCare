@@ -1,4 +1,4 @@
-﻿using MediCare.BLL.DTOs;
+using MediCare.BLL.DTOs;
 
 namespace MediCare.BLL.Services.Interfaces
 {
@@ -7,6 +7,7 @@ namespace MediCare.BLL.Services.Interfaces
     {
         Task<IEnumerable<MedicalRecordDto>> GetByPatientIdAsync(int patientId);
         Task<MedicalRecordDto?> GetByAppointmentIdAsync(int appointmentId);
+        Task<MedicalRecordDto?> GetByIdAsync(int medicalRecordId);
         Task<MedicalRecordDto> CreateRecordAsync(CreateMedicalRecordDto dto);
     }
 }

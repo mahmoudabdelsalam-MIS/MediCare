@@ -1,0 +1,85 @@
+@model MediCare.BLL.DTOs.CreatePatientDto
+@{
+    ViewData["Title"] = "إنشاء حساب مريض جديد";
+}
+
+<div class="mc-medora-hero min-h-screen flex flex-col justify-center py-10 px-4 sm:px-6 text-white relative overflow-hidden">
+    <div class="max-w-2xl mx-auto w-full mb-6 flex items-center justify-between relative z-10">
+        <a asp-controller="Home" asp-action="Index" class="mc-glass-pill rounded-full px-4 py-2 inline-flex items-center gap-2.5 hover:bg-white/15 transition whitespace-nowrap">
+            <svg viewBox="0 0 36 36" fill="none" class="w-6 h-6 shrink-0">
+                <rect x="14" y="4" width="8" height="28" rx="4" fill="#c8f169" fill-opacity="0.28" />
+                <rect x="4" y="14" width="28" height="8" rx="4" fill="#c8f169" fill-opacity="0.28" />
+                <path d="M6 18H12.5L15 11.5L19.5 24.5L22.5 15.5L24.5 18H30" stroke="#c8f169" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+            <span class="text-base font-extrabold tracking-tight text-white" dir="ltr">Medi<span class="text-[#c8f169]">Care</span></span>
+            <span class="hidden sm:inline text-white/30 text-xs">|</span>
+            <span class="hidden sm:inline text-[11px] font-semibold text-white/80">رعاية طبية ذكية</span>
+        </a>
+        <a asp-controller="Account" asp-action="Login" class="mc-glass-pill hover:bg-white/15 px-4 py-2 rounded-full text-xs font-bold text-[#c8f169] transition">العودة لتسجيل الدخول</a>
+    </div>
+
+    <div class="max-w-2xl mx-auto w-full bg-white text-[#0c292d] rounded-3xl p-8 border border-white/20 shadow-2xl space-y-6 relative z-10">
+        <div>
+            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#e6f4f2] text-[#0f4d52] border border-[#cbe3df]">
+                <i data-lucide="user-round" class="w-3.5 h-3.5"></i>
+                <span>تسجيل حساب مريض جديد</span>
+            </span>
+            <h1 class="text-2xl font-extrabold text-[#0a2a2e] mt-2">إنشاء حساب مريض في MediCare</h1>
+            <p class="text-xs text-[#587276] mt-1">ملاحظة: التسجيل المباشر مخصص للمرضى فقط، بينما يتم إنشاء حسابات الأطباء وموظفي الاستقبال من خلال إدارة العيادة.</p>
+        </div>
+
+        <form asp-controller="Account" asp-action="Register" method="post" class="space-y-4">
+            @Html.AntiForgeryToken()
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label asp-for="FullName" class="block text-xs font-bold text-[#0c292d] mb-1">الاسم الكامل *</label>
+                    <input asp-for="FullName" required maxlength="150" placeholder="الاسم ثلاثي" class="w-full p-3 rounded-xl bg-[#f4f8f7] border border-[#d5e5e3] text-xs font-bold focus:outline-none focus:bg-white focus:border-[#145d5e]" />
+                </div>
+                <div>
+                    <label asp-for="Email" class="block text-xs font-bold text-[#0c292d] mb-1">البريد الإلكتروني *</label>
+                    <input asp-for="Email" type="email" required maxlength="150" placeholder="example@domain.com" class="w-full p-3 rounded-xl bg-[#f4f8f7] border border-[#d5e5e3] text-xs font-bold focus:outline-none focus:bg-white focus:border-[#145d5e]" />
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label asp-for="Password" class="block text-xs font-bold text-[#0c292d] mb-1">كلمة المرور (6 أحرف على الأقل) *</label>
+                    <input asp-for="Password" type="password" required minlength="6" maxlength="50" class="w-full p-3 rounded-xl bg-[#f4f8f7] border border-[#d5e5e3] text-xs font-bold focus:outline-none focus:bg-white focus:border-[#145d5e]" />
+                </div>
+                <div>
+                    <label asp-for="Phone" class="block text-xs font-bold text-[#0c292d] mb-1">رقم الهاتف *</label>
+                    <input asp-for="Phone" type="tel" required maxlength="15" pattern="[0-9+]+" placeholder="010XXXXXXXX" class="w-full p-3 rounded-xl bg-[#f4f8f7] border border-[#d5e5e3] text-xs font-bold focus:outline-none focus:bg-white focus:border-[#145d5e]" />
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label asp-for="DateOfBirth" class="block text-xs font-bold text-[#0c292d] mb-1">تاريخ الميلاد *</label>
+                    <input asp-for="DateOfBirth" type="date" required max="@DateTime.Today.AddDays(-1).ToString("yyyy-MM-dd")" min="1920-01-01" class="w-full p-3 rounded-xl bg-[#f4f8f7] border border-[#d5e5e3] text-xs font-bold" />
+                </div>
+                <div>
+                    <label asp-for="Gender" class="block text-xs font-bold text-[#0c292d] mb-1">النوع</label>
+                    <select asp-for="Gender" class="w-full p-3 rounded-xl bg-[#f4f8f7] border border-[#d5e5e3] text-xs font-bold">
+                        <option value="Male">ذكر</option>
+                        <option value="Female">أنثى</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                    <label asp-for="Address" class="block text-xs font-bold text-[#0c292d] mb-1">العنوان</label>
+                    <input asp-for="Address" maxlength="300" placeholder="المحافظة / المدينة" class="w-full p-3 rounded-xl bg-[#f4f8f7] border border-[#d5e5e3] text-xs font-bold focus:outline-none focus:bg-white focus:border-[#145d5e]" />
+                </div>
+                <div>
+                    <label asp-for="EmergencyContact" class="block text-xs font-bold text-[#0c292d] mb-1">رقم الطوارئ</label>
+                    <input asp-for="EmergencyContact" type="tel" maxlength="15" pattern="[0-9+]*" placeholder="010XXXXXXXX" class="w-full p-3 rounded-xl bg-[#f4f8f7] border border-[#d5e5e3] text-xs font-bold focus:outline-none focus:bg-white focus:border-[#145d5e]" />
+                </div>
+            </div>
+
+            <button type="submit" class="w-full py-3.5 rounded-full font-extrabold text-sm text-[#0a2a2e] shadow-lg bg-[#c8f169] hover:bg-[#d5f682] transition">
+                إنشاء الحساب والدخول للمنصة
+            </button>
+        </form>
+    </div>
+</div>

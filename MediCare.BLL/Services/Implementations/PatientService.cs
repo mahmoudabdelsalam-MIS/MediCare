@@ -1,4 +1,5 @@
-﻿using MediCare.BLL.DTOs;
+using MediCare.BLL.DTOs;
+using MediCare.BLL.Helpers;
 using MediCare.BLL.Services.Interfaces;
 using MediCare.DAL.Entities;
 using MediCare.DAL.Repositories.Interfaces;
@@ -57,14 +58,21 @@ namespace MediCare.BLL.Services.Implementations
             if (existingUser != null)
                 throw new Exception("الإيميل ده متسجل لمستخدم تاني.");
 
+            if (string.IsNullOrWhiteSpace(dto.Password) || dto.Password.Length < 6)
+                throw new Exception("كلمة المرور لازم تكون 6 حروف على الأقل.");
+
+            if (dto.DateOfBirth >= DateOnly.FromDateTime(DateTime.Today))
+                throw new Exception("تاريخ الميلاد لازم يكون تاريخ صح في الماضي.");
+
             var user = new ApplicationUser
             {
                 FullName = dto.FullName,
                 Email = dto.Email,
-                PasswordHash = dto.Password,
+                PasswordHash = PasswordHasher.HashPassword(dto.Password),
                 Phone = dto.Phone,
                 Role = "Patient",
-                AccountStatus = "Active"
+                AccountStatus = "Active",
+                CreatedAt = DateTime.Now
             };
 
             await _unitOfWork.Users.AddAsync(user);

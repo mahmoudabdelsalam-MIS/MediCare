@@ -1,8 +1,643 @@
-﻿@{
-    ViewData["Title"] = "Home Page";
+﻿@using System.Security.Claims
+@model MediCare.Models.HomeIndexViewModel
+@{
+    ViewData["Title"] = "الرئيسية";
+    var featured = Model.FeaturedDoctors.FirstOrDefault();
+    var isAuth = User.Identity?.IsAuthenticated == true;
+    var userRole = User.FindFirstValue(ClaimTypes.Role) ?? "Guest";
+    var canBook = !isAuth || userRole == "Patient";
+
+    string GetInitials(string name)
+    {
+        var clean = (name ?? "").Replace("د.", "").Replace("Dr.", "").Trim();
+        var parts = clean.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (parts.Length >= 2) return $"{parts[0][0]}{parts[1][0]}";
+        return clean.Length >= 2 ? clean[..2] : "MC";
+    }
 }
 
-<div class="text-center">
-    <h1 class="display-4">Welcome</h1>
-    <p>Learn about <a href="https://learn.microsoft.com/aspnet/core">building Web apps with ASP.NET Core</a>.</p>
+<!-- ==================== FULL 100VH MEDORA GLASSMORPHIC HERO ==================== -->
+<section class="mc-medora-hero relative text-white overflow-hidden min-h-screen flex flex-col justify-between">
+    <!-- Subtle Dotted Radial Halo behind Portrait -->
+    <div class="mc-hero-halo hidden lg:block absolute left-[8%] top-[10%] w-[540px] h-[540px] rounded-full pointer-events-none"></div>
+
+    <!-- Guest Floating Top Pill Bar (Shown ONLY when signed out, since Navbar is hidden) -->
+    @if (!isAuth)
+    {
+        <div class="max-w-7xl mx-auto w-full px-4 sm:px-6 pt-5 relative z-10 flex items-center justify-between gap-3">
+            <a asp-controller="Home" asp-action="Index" class="mc-glass-pill rounded-full px-4 py-2 inline-flex items-center gap-2.5 whitespace-nowrap">
+                <svg viewBox="0 0 36 36" fill="none" class="w-6 h-6 shrink-0">
+                    <rect x="14" y="4" width="8" height="28" rx="4" fill="#c8f169" fill-opacity="0.28" />
+                    <rect x="4" y="14" width="28" height="8" rx="4" fill="#c8f169" fill-opacity="0.28" />
+                    <path d="M6 18H12.5L15 11.5L19.5 24.5L22.5 15.5L24.5 18H30" stroke="#c8f169" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span class="text-base font-extrabold tracking-tight text-white" dir="ltr">Medi<span class="text-[#c8f169]">Care</span></span>
+                <span class="hidden sm:inline text-white/30 text-xs">|</span>
+                <span class="hidden sm:inline text-[11px] font-semibold text-white/80">رعاية طبية ذكية</span>
+            </a>
+            <div class="flex items-center gap-2.5">
+                <a asp-controller="Account" asp-action="Login" class="mc-glass-pill hover:bg-white/15 px-4 py-2 rounded-full text-xs font-bold text-white transition">تسجيل الدخول</a>
+                <a asp-controller="Account" asp-action="Register" class="px-5 py-2 rounded-full bg-[#c8f169] hover:bg-[#d5f682] text-[#0a2a2e] text-xs font-extrabold transition shadow-md">إنشاء حساب مريض</a>
+            </div>
+        </div>
+    }
+
+    <!-- Main Hero Grid (Fills Full 100vh Viewport Cleanly) -->
+    <div class="max-w-7xl mx-auto w-full flex-1 px-4 sm:px-6 @(isAuth ? "pt-24 lg:pt-28" : "pt-10 lg:pt-12") pb-6 relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+        <!-- Right Column: Editorial Headline & Role-Aware CTAs (6 Cols) -->
+        <div class="lg:col-span-6 space-y-6 pb-4 lg:pb-10">
+            <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-white/[0.07] border border-white/15 text-xs font-medium text-white/90">
+                <i data-lucide="activity" class="w-3.5 h-3.5 text-[#c8f169]"></i>
+                <span>منظومة عيادات ذكية متكاملة • حجز فوري وطابور QR</span>
+            </div>
+
+            <h1 class="text-4xl sm:text-5xl lg:text-[56px] font-semibold leading-[1.16] tracking-tight text-white">
+                رعاية طبية أذكى
+                <span class="block mt-1">
+                    تبدأ مع <span class="text-[#c8f169] font-bold" dir="ltr">MediCare.</span>
+                </span>
+            </h1>
+
+            <p class="text-sm sm:text-base text-white/75 leading-relaxed max-w-lg font-normal">
+                منصة طبية حديثة تجمع بين حجز المواعيد الفوري بدون تضارب، متابعة دورك لحظياً في الطابور الذكي بـ QR، السجلات الطبية والروشتات الرقمية، والمساعد الطبي ثلاثي الأبعاد.
+            </p>
+
+            <div class="flex flex-wrap items-center gap-3 pt-1">
+                @if (canBook)
+                {
+                    <a asp-controller="Doctors" asp-action="Index" class="group px-7 py-3.5 rounded-full bg-[#c8f169] hover:bg-[#d5f682] text-[#0a2a2e] text-sm font-extrabold shadow-lg flex items-center gap-2 transition-all duration-200 hover:-translate-y-0.5">
+                        <span>احجز موعدك الآن</span>
+                        <i data-lucide="chevron-left" class="w-4 h-4 transition-transform group-hover:-translate-x-1"></i>
+                    </a>
+                    <a asp-controller="Appointments" asp-action="Queue" class="px-6 py-3.5 rounded-full mc-glass-pill hover:bg-white/15 text-white text-sm font-semibold flex items-center gap-2 transition-all duration-200">
+                        <i data-lucide="qr-code" class="w-4 h-4 text-[#c8f169]"></i>
+                        <span>متابعة الطابور الحي</span>
+                    </a>
+                }
+                else if (userRole == "Doctor")
+                {
+                    <a asp-controller="MedicalRecords" asp-action="Workspace" class="group px-7 py-3.5 rounded-full bg-[#c8f169] hover:bg-[#d5f682] text-[#0a2a2e] text-sm font-extrabold shadow-lg flex items-center gap-2 transition-all">
+                        <span>فتح عيادة الطبيب</span>
+                        <i data-lucide="chevron-left" class="w-4 h-4 transition-transform group-hover:-translate-x-1"></i>
+                    </a>
+                    <a asp-controller="WorkingHours" asp-action="Index" class="px-6 py-3.5 rounded-full mc-glass-pill hover:bg-white/15 text-white text-sm font-semibold flex items-center gap-2 transition-all">
+                        <i data-lucide="clock" class="w-4 h-4 text-[#c8f169]"></i>
+                        <span>جدول ساعات العمل</span>
+                    </a>
+                }
+                else if (userRole == "Receptionist")
+                {
+                    <a asp-controller="Appointments" asp-action="QueueDesk" class="group px-7 py-3.5 rounded-full bg-[#c8f169] hover:bg-[#d5f682] text-[#0a2a2e] text-sm font-extrabold shadow-lg flex items-center gap-2 transition-all">
+                        <span>مكتب الطابور والـ QR</span>
+                        <i data-lucide="chevron-left" class="w-4 h-4 transition-transform group-hover:-translate-x-1"></i>
+                    </a>
+                    <a asp-controller="Appointments" asp-action="Index" class="px-6 py-3.5 rounded-full mc-glass-pill hover:bg-white/15 text-white text-sm font-semibold flex items-center gap-2 transition-all">
+                        <i data-lucide="calendar-check" class="w-4 h-4 text-[#c8f169]"></i>
+                        <span>تنظيم المواعيد</span>
+                    </a>
+                }
+                else
+                {
+                    <a asp-controller="Specializations" asp-action="Index" class="group px-7 py-3.5 rounded-full bg-[#c8f169] hover:bg-[#d5f682] text-[#0a2a2e] text-sm font-extrabold shadow-lg flex items-center gap-2 transition-all">
+                        <span>لوحة إدارة النظام</span>
+                        <i data-lucide="chevron-left" class="w-4 h-4 transition-transform group-hover:-translate-x-1"></i>
+                    </a>
+                    <a asp-controller="Appointments" asp-action="QueueDesk" class="px-6 py-3.5 rounded-full mc-glass-pill hover:bg-white/15 text-white text-sm font-semibold flex items-center gap-2 transition-all">
+                        <i data-lucide="ticket" class="w-4 h-4 text-[#c8f169]"></i>
+                        <span>مكتب الطابور</span>
+                    </a>
+                }
+            </div>
+        </div>
+
+        <!-- Left Column: Studio Doctor Portrait + 2 Live Frosted-Glass HUD Cards (6 Cols) -->
+        <div class="lg:col-span-6 relative flex flex-col lg:flex-row items-center lg:items-end justify-center min-h-[420px] lg:min-h-[520px]">
+            <!-- Studio Portrait shifted slightly right (away from left-anchored HUD cards in RTL) -->
+            <div class="relative w-[300px] sm:w-[370px] lg:w-[410px] lg:ml-24 shrink-0">
+                <img src="~/images/hero-doctor.jpg" alt="طبيب MediCare" class="mc-doctor-portrait w-full h-auto block rounded-t-full object-cover" />
+            </div>
+
+            <!-- Live Glass HUD 1: Clinic Report Chart (Top Left) -->
+            <div class="mc-glass-hud rounded-2xl p-4 w-full sm:w-64 lg:w-[250px] lg:absolute lg:top-6 lg:left-0 mt-4 lg:mt-0">
+                <div class="flex items-center justify-between text-xs font-semibold text-white/90 mb-2.5">
+                    <span>تقرير العيادة الحي</span>
+                    <span class="text-[10px] font-extrabold text-[#c8f169] bg-white/10 px-2 py-0.5 rounded-full">@Model.TotalDoctors طبيب نشط</span>
+                </div>
+                <svg viewBox="0 0 230 88" class="w-full h-[84px]" fill="none">
+                    <line x1="24" y1="12" x2="224" y2="12" stroke="rgba(255,255,255,0.10)" stroke-dasharray="3 3" />
+                    <line x1="24" y1="33" x2="224" y2="33" stroke="rgba(255,255,255,0.10)" stroke-dasharray="3 3" />
+                    <line x1="24" y1="54" x2="224" y2="54" stroke="rgba(255,255,255,0.10)" stroke-dasharray="3 3" />
+                    <line x1="24" y1="73" x2="224" y2="73" stroke="rgba(255,255,255,0.16)" />
+                    <text x="2" y="15" fill="rgba(255,255,255,0.52)" font-size="8">100</text>
+                    <text x="6" y="36" fill="rgba(255,255,255,0.52)" font-size="8">75</text>
+                    <text x="6" y="57" fill="rgba(255,255,255,0.52)" font-size="8">50</text>
+                    <text x="6" y="76" fill="rgba(255,255,255,0.52)" font-size="8">25</text>
+                    <path d="M26 56 C46 46, 56 64, 76 50 C96 36, 110 54, 132 38 C154 22, 168 36, 188 20 C202 10, 214 24, 224 16" stroke="#7ceae0" stroke-width="2" stroke-linecap="round" />
+                    <path d="M26 64 C46 58, 62 70, 82 56 C102 42, 118 46, 138 50 C158 54, 174 40, 194 44 C208 47, 216 36, 224 40" stroke="#c8f169" stroke-width="2" stroke-linecap="round" />
+                    <circle cx="188" cy="20" r="3.5" fill="#7ceae0" />
+                    <circle cx="138" cy="50" r="3.5" fill="#c8f169" />
+                    <text x="28" y="85" fill="rgba(255,255,255,0.55)" font-size="8">يناير</text>
+                    <text x="72" y="85" fill="rgba(255,255,255,0.55)" font-size="8">فبراير</text>
+                    <text x="118" y="85" fill="rgba(255,255,255,0.55)" font-size="8">مارس</text>
+                    <text x="162" y="85" fill="rgba(255,255,255,0.55)" font-size="8">أبريل</text>
+                    <text x="202" y="85" fill="rgba(255,255,255,0.55)" font-size="8">مايو</text>
+                </svg>
+            </div>
+
+            <!-- Live Glass HUD 2: Daily Queue & Real DB Metrics (Bottom Left) -->
+            <div class="mc-glass-hud rounded-2xl p-4 w-full sm:w-80 lg:w-[305px] lg:absolute lg:bottom-6 lg:left-2 mt-3 lg:mt-0">
+                <div class="flex items-center justify-between text-xs font-semibold text-white/90 mb-3">
+                    <span>حالة الطابور والمؤشرات اليومية</span>
+                    <a asp-controller="Appointments" asp-action="@(canBook ? "Queue" : "QueueDesk")" class="text-[10px] font-bold text-[#c8f169] hover:underline">التفاصيل ‹</a>
+                </div>
+                <div class="grid grid-cols-12 gap-2.5 items-center">
+                    <div class="col-span-6 relative flex flex-col items-center justify-center rounded-xl bg-white/[0.06] border border-white/10 p-2.5">
+                        <svg viewBox="0 0 130 78" class="w-28 h-[70px]" fill="none">
+                            <path d="M14 68 A 51 51 0 0 1 116 68" stroke="rgba(255,255,255,0.14)" stroke-width="11" stroke-linecap="round" />
+                            <path d="M14 68 A 51 51 0 0 1 56 18" stroke="#a78bfa" stroke-width="11" stroke-linecap="round" />
+                            <path d="M62 17 A 51 51 0 0 1 96 28" stroke="#ffffff" stroke-width="11" stroke-linecap="round" />
+                            <path d="M101 33 A 51 51 0 0 1 115 62" stroke="#c8f169" stroke-width="11" stroke-linecap="round" />
+                        </svg>
+                        <div class="absolute bottom-2.5 text-center leading-tight">
+                            <div class="text-base font-extrabold text-white">@Model.ActiveQueueCount</div>
+                            <div class="text-[10px] text-white/70 font-medium">بالطابور الآن</div>
+                        </div>
+                    </div>
+                    <div class="col-span-6 space-y-2">
+                        <div class="flex items-center gap-2.5 p-2 rounded-xl bg-white/[0.08] border border-white/10">
+                            <div class="w-7 h-7 rounded-lg bg-violet-400/25 text-violet-200 flex items-center justify-center shrink-0">
+                                <i data-lucide="calendar-check" class="w-3.5 h-3.5"></i>
+                            </div>
+                            <div class="leading-tight">
+                                <div class="text-[10px] text-white/65">إجمالي الحجوزات</div>
+                                <div class="text-sm font-extrabold text-white">@Model.TotalAppointments</div>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-2.5 p-2 rounded-xl bg-white/[0.08] border border-white/10">
+                            <div class="w-7 h-7 rounded-lg bg-[#c8f169]/25 text-[#c8f169] flex items-center justify-center shrink-0">
+                                <i data-lucide="users" class="w-3.5 h-3.5"></i>
+                            </div>
+                            <div class="leading-tight">
+                                <div class="text-[10px] text-white/65">المرضى المسجلون</div>
+                                <div class="text-sm font-extrabold text-white">@Model.TotalPatients</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Bottom Frosted Partners Strip (Dynamic from Admin CMS — Infinite Marquee) -->
+    @if (Model.Partners.Any())
+    {
+        <div class="w-full bg-white/[0.08] border-t border-white/15 py-4 overflow-hidden relative z-10">
+            <div class="mc-marquee-track">
+                @for (int dup = 0; dup < 3; dup++)
+                {
+                    @foreach (var partner in Model.Partners)
+                    {
+                        <div class="inline-flex items-center gap-2.5 text-white/85 hover:text-white transition whitespace-nowrap">
+                            <i data-lucide="@partner.Icon" class="w-4 h-4 text-[#c8f169] shrink-0"></i>
+                            <span class="text-sm font-bold tracking-tight">@partner.Name</span>
+                            <span class="text-[10px] text-white/50 font-medium hidden sm:inline">• @partner.Tag</span>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    }
+</section>
+
+<!-- ==================== QUICK INSTANT BOOKING / ROLE PORTAL + BENTO FEATURES ==================== -->
+<div class="max-w-7xl mx-auto px-4 sm:px-6 py-16 space-y-20">
+
+    <!-- Section 1: Real Instant Booking Card (Patients) or Smart Portal Card (Staff) -->
+    <section id="quick-book" class="mc-reveal">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-8 items-stretch">
+            <!-- Left/Right Intro & 4 Bento Cards (7 Cols) -->
+            <div class="lg:col-span-7 flex flex-col justify-between space-y-6">
+                <div class="space-y-2">
+                    <span class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-bold bg-[#e3f3f1] text-[#145d5e]">
+                        <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+                        <span>منظومة MediCare المتكاملة</span>
+                    </span>
+                    <h2 class="text-2xl sm:text-3xl font-bold text-[#0c292d] leading-snug">كل ما تحتاجه لتجربة عيادة رقمية دقيقة</h2>
+                    <p class="text-sm text-[#587276]">حجوزات مضمونة بدون تضارب، طابور حي بـ QR، ملف طبي إلكتروني، ومساعد ذكي متاح دائماً.</p>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div class="rounded-3xl p-6 bg-gradient-to-br from-[#0c2e32] to-[#175458] text-white shadow-lg space-y-3">
+                        <div class="w-11 h-11 rounded-2xl bg-[#c8f169] text-[#0a2a2e] flex items-center justify-center">
+                            <i data-lucide="qr-code" class="w-5 h-5"></i>
+                        </div>
+                        <h3 class="text-base font-bold">الطابور الافتراضي بـ QR</h3>
+                        <p class="text-xs text-white/75 leading-relaxed">احصل على تذكرتك الرقمية وتابع ترتيبك ووقت الانتظار التقريبي من هاتفك مع خصوصية تامة.</p>
+                    </div>
+
+                    <div class="rounded-3xl p-6 bg-white border border-[#dceae8] hover:border-[#9ec8c3] hover:shadow-md transition space-y-3">
+                        <div class="w-11 h-11 rounded-2xl bg-[#eaf6f4] text-[#0f4d52] flex items-center justify-center">
+                            <i data-lucide="calendar-check" class="w-5 h-5"></i>
+                        </div>
+                        <h3 class="text-base font-bold text-[#0c292d]">حجز فوري بدون تضارب</h3>
+                        <p class="text-xs text-[#587276] leading-relaxed">يتحقق النظام لحظياً من جدول ساعات عمل الطبيب لمنع أي حجز مزدوج على نفس الموعد.</p>
+                    </div>
+
+                    <div class="rounded-3xl p-6 bg-white border border-[#dceae8] hover:border-[#9ec8c3] hover:shadow-md transition space-y-3">
+                        <div class="w-11 h-11 rounded-2xl bg-[#eaf6f4] text-[#0f4d52] flex items-center justify-center">
+                            <i data-lucide="file-text" class="w-5 h-5"></i>
+                        </div>
+                        <h3 class="text-base font-bold text-[#0c292d]">السجل والروشتة الرقمية</h3>
+                        <p class="text-xs text-[#587276] leading-relaxed">تشخيصاتك الطبية وروشتاتك الدوائية وخطتك العلاجية محفوظة في ملفك وجاهزة للطباعة.</p>
+                    </div>
+
+                    <div class="rounded-3xl p-6 bg-white border border-[#dceae8] hover:border-[#9ec8c3] hover:shadow-md transition space-y-3">
+                        <div class="w-11 h-11 rounded-2xl bg-[#eaf6f4] text-[#0f4d52] flex items-center justify-center">
+                            <i data-lucide="stethoscope" class="w-5 h-5"></i>
+                        </div>
+                        <h3 class="text-base font-bold text-[#0c292d]">تقييم مبدئي 3D فوري</h3>
+                        <p class="text-xs text-[#587276] leading-relaxed">تحدث مع المساعد الطبي أسفل يمين الشاشة لوصف أعراضك وترشيح التخصص والطبيب الأنسب.</p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Interactive Quick Booking Widget OR Staff Portal Card (5 Cols) -->
+            <div class="lg:col-span-5">
+                @if (canBook && featured != null)
+                {
+                    <div class="bg-white rounded-3xl border border-[#dceae8] shadow-xl overflow-hidden h-full flex flex-col justify-between">
+                        <div class="bg-gradient-to-l from-[#0a2a2e] to-[#175559] text-white p-6">
+                            <div class="flex items-center justify-between gap-3">
+                                <div class="flex items-center gap-3">
+                                    <div class="w-12 h-12 rounded-2xl bg-[#c8f169]/20 border border-[#c8f169]/40 text-[#c8f169] font-extrabold text-sm flex items-center justify-center">
+                                        @GetInitials(featured.FullName)
+                                    </div>
+                                    <div>
+                                        <span class="text-[10px] font-bold text-[#c8f169]">حجز سريع مباشر</span>
+                                        <h3 class="text-base font-extrabold text-white">@featured.FullName</h3>
+                                        <div class="text-xs text-white/75">@featured.SpecializationName</div>
+                                    </div>
+                                </div>
+                                <div class="px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-extrabold text-[#c8f169] shrink-0">
+                                    @featured.ConsultationFee ج.م
+                                </div>
+                            </div>
+                        </div>
+
+                        <form asp-controller="Appointments" asp-action="Book" method="post" class="p-6 space-y-5 flex-1 flex flex-col justify-between">
+                            @Html.AntiForgeryToken()
+                            <input type="hidden" name="DoctorId" value="@featured.DoctorId" />
+                            <input type="hidden" name="AppointmentDate" value="@Model.NextAvailableDate.ToString("yyyy-MM-dd")" />
+                            <input type="hidden" id="hero-start-time" name="StartTime" value="10:30" />
+                            <input type="hidden" id="hero-end-time" name="EndTime" value="11:00" />
+
+                            <div class="space-y-4">
+                                <div class="flex items-center justify-between text-xs bg-[#f4f8f7] border border-[#dceae8] rounded-2xl px-4 py-3">
+                                    <span class="font-bold text-[#587276]">أقرب يوم متاح</span>
+                                    <span class="font-extrabold text-[#0c292d]">
+                                        @ArabicHelper.TranslateDay(Model.NextAvailableDate.DayOfWeek.ToString()) @Model.NextAvailableDate.ToString("yyyy-MM-dd")
+                                    </span>
+                                </div>
+
+                                <div class="space-y-2">
+                                    <div class="text-xs font-bold text-[#0c292d]">اختر وقت الكشف المناسب:</div>
+                                    <div class="grid grid-cols-2 gap-2.5">
+                                        @{
+                                            var heroSlots = new[]
+                                            {
+                                                ("09:30", "10:00", "09:30 صباحاً"),
+                                                ("10:30", "11:00", "10:30 صباحاً"),
+                                                ("11:30", "12:00", "11:30 صباحاً"),
+                                                ("13:00", "13:30", "01:00 مساءً")
+                                            };
+                                        }
+                                        @for (int i = 0; i < heroSlots.Length; i++)
+                                        {
+                                            var sl = heroSlots[i];
+                                            bool isDefault = i == 1;
+                                            <button type="button" data-start="@sl.Item1" data-end="@sl.Item2" data-label="@sl.Item3"
+                                                    class="hero-slot-btn py-2.5 px-3 rounded-xl text-xs font-bold border transition-all duration-200 @(isDefault ? "bg-[#0d3236] text-[#c8f169] border-transparent shadow-md" : "bg-[#f4f8f7] text-[#0c292d] border-[#dceae8] hover:bg-white hover:border-[#145d5e]")">
+                                                @sl.Item3
+                                            </button>
+                                        }
+                                    </div>
+                                </div>
+
+                                @if (Model.FeaturedDoctorHours.Any())
+                                {
+                                    <div class="flex flex-wrap gap-1.5 pt-1">
+                                        @foreach (var h in Model.FeaturedDoctorHours.Take(4))
+                                        {
+                                            <span class="px-2.5 py-1 rounded-full bg-[#eaf6f4] text-[#0f4d52] text-[10px] font-bold">
+                                                @ArabicHelper.TranslateDay(h.DayOfWeek)
+                                            </span>
+                                        }
+                                    </div>
+                                }
+                            </div>
+
+                            <div class="space-y-2.5 pt-2">
+                                @if (isAuth && userRole == "Patient")
+                                {
+                                    <button type="submit" class="w-full py-3.5 rounded-full bg-[#c8f169] hover:bg-[#d5f682] text-[#0a2a2e] text-xs font-extrabold shadow-md transition flex items-center justify-center gap-1.5">
+                                        <i data-lucide="calendar-check" class="w-4 h-4"></i>
+                                        <span id="hero-book-btn-text">تأكيد حجز الموعد (10:30 صباحاً)</span>
+                                    </button>
+                                }
+                                else
+                                {
+                                    <a asp-controller="Account" asp-action="Login" class="w-full py-3.5 rounded-full bg-[#c8f169] hover:bg-[#d5f682] text-[#0a2a2e] text-xs font-extrabold shadow-md transition flex items-center justify-center gap-1.5">
+                                        <i data-lucide="log-in" class="w-4 h-4"></i>
+                                        <span>سجل دخولك كمريض لتأكيد الحجز</span>
+                                    </a>
+                                }
+                                <a asp-controller="Doctors" asp-action="Details" asp-route-id="@featured.DoctorId" class="block text-center text-xs font-bold text-[#145d5e] hover:underline">
+                                    أو اختر تاريخاً ووقتاً آخر من جدول الطبيب ‹
+                                </a>
+                            </div>
+                        </form>
+                    </div>
+                }
+                else
+                {
+                    <!-- Role Portal Card for Doctor, Receptionist, Admin (No Booking Form!) -->
+                    <div class="mc-medora-dark-band rounded-3xl p-7 text-white shadow-xl h-full flex flex-col justify-between space-y-6 border border-white/10">
+                        <div class="space-y-3">
+                            <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#c8f169]/15 text-[#c8f169] text-xs font-bold">
+                                <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+                                <span>حساب @ArabicHelper.TranslateRole(userRole)</span>
+                            </span>
+                            <h3 class="text-2xl font-bold">مرحباً بك يا @User.Identity?.Name</h3>
+                            <p class="text-xs text-white/75 leading-relaxed">
+                                أنت مسجل حالياً بصلاحية <strong>@ArabicHelper.TranslateRole(userRole)</strong>. يمكنك إدارة مهامك مباشرة من لوحة التحكم المخصصة لصلاحيتك، ولحجز موعد كـ مريض يرجى الدخول بحساب مريض منفصل.
+                            </p>
+                        </div>
+
+                        <div class="space-y-2.5">
+                            @if (userRole == "Doctor")
+                            {
+                                <a asp-controller="MedicalRecords" asp-action="Workspace" class="w-full py-3 rounded-full bg-[#c8f169] hover:bg-[#d5f682] text-[#0a2a2e] text-xs font-extrabold flex items-center justify-center gap-2 transition">فتح عيادة الطبيب والتوثيق ‹</a>
+                                <a asp-controller="WorkingHours" asp-action="Index" class="w-full py-3 rounded-full mc-glass-pill hover:bg-white/15 text-white text-xs font-bold flex items-center justify-center gap-2 transition">إدارة ساعات العمل الأسبوعية</a>
+                            }
+                            else if (userRole == "Receptionist")
+                            {
+                                <a asp-controller="Appointments" asp-action="QueueDesk" class="w-full py-3 rounded-full bg-[#c8f169] hover:bg-[#d5f682] text-[#0a2a2e] text-xs font-extrabold flex items-center justify-center gap-2 transition">فتح مكتب الطابور والـ QR ‹</a>
+                                <a asp-controller="Appointments" asp-action="Index" class="w-full py-3 rounded-full mc-glass-pill hover:bg-white/15 text-white text-xs font-bold flex items-center justify-center gap-2 transition">تنظيم وإدارة المواعيد</a>
+                            }
+                            else if (userRole == "Admin")
+                            {
+                                <a asp-controller="Specializations" asp-action="Index" class="w-full py-3 rounded-full bg-[#c8f169] hover:bg-[#d5f682] text-[#0a2a2e] text-xs font-extrabold flex items-center justify-center gap-2 transition">فتح لوحة إدارة النظام ‹</a>
+                                <a asp-controller="Appointments" asp-action="QueueDesk" class="w-full py-3 rounded-full mc-glass-pill hover:bg-white/15 text-white text-xs font-bold flex items-center justify-center gap-2 transition">مكتب الطابور والـ QR</a>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    </section>
+
+    <!-- Section 2: Medora Featured Doctors Showcase (Zero Emails!) -->
+    @if (Model.FeaturedDoctors.Any())
+    {
+        <section class="mc-reveal space-y-8">
+            <div class="flex flex-wrap items-end justify-between gap-4">
+                <div>
+                    <span class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-bold bg-[#e3f3f1] text-[#145d5e]">
+                        <i data-lucide="award" class="w-3.5 h-3.5"></i>
+                        <span>الأطباء والاستشاريون</span>
+                    </span>
+                    <h2 class="text-2xl sm:text-3xl font-bold text-[#0c292d] mt-2">نخبة أطباء MediCare</h2>
+                </div>
+                @if (canBook)
+                {
+                    <a asp-controller="Doctors" asp-action="Index" class="px-6 py-2.5 rounded-full bg-[#0d3236] hover:bg-[#145d5e] text-[#c8f169] text-xs font-extrabold transition flex items-center gap-1.5">
+                        <span>عرض جميع الأطباء</span>
+                        <i data-lucide="chevron-left" class="w-4 h-4"></i>
+                    </a>
+                }
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                @foreach (var doc in Model.FeaturedDoctors)
+                {
+                    <div class="bg-white rounded-3xl border border-[#dceae8] overflow-hidden hover:-translate-y-1 hover:shadow-xl transition-all duration-300 flex flex-col justify-between">
+                        <div class="bg-gradient-to-l from-[#0a2a2e] to-[#175559] text-white p-6 flex items-center justify-between gap-3">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <div class="w-12 h-12 rounded-2xl bg-[#c8f169]/15 border border-[#c8f169]/35 text-[#c8f169] font-extrabold text-sm flex items-center justify-center shrink-0">
+                                    @GetInitials(doc.FullName)
+                                </div>
+                                <div class="min-w-0">
+                                    <h3 class="text-base font-bold text-white truncate">@doc.FullName</h3>
+                                    <div class="text-xs text-white/75 truncate">@doc.SpecializationName</div>
+                                </div>
+                            </div>
+                            <span class="px-3 py-1 rounded-full bg-white/10 border border-white/15 text-xs font-extrabold text-[#c8f169] shrink-0">@doc.ConsultationFee ج.م</span>
+                        </div>
+
+                        <div class="p-6 space-y-5 flex-1 flex flex-col justify-between">
+                            <div class="flex flex-wrap gap-2 text-xs">
+                                <span class="px-3 py-1 rounded-full bg-[#eef7f6] text-[#145d5e] font-bold">خبرة @doc.YearsOfExperience سنوات</span>
+                                <span class="px-3 py-1 rounded-full bg-[#eef7f6] text-[#145d5e] font-bold">كشف حضوري معتمد</span>
+                            </div>
+
+                            @if (canBook)
+                            {
+                                <a asp-controller="Doctors" asp-action="Details" asp-route-id="@doc.DoctorId" class="w-full py-3 rounded-full bg-[#0d3236] hover:bg-[#c8f169] text-white hover:text-[#0a2a2e] text-xs font-extrabold text-center transition-colors block">
+                                    عرض المواعيد وحجز كشف
+                                </a>
+                            }
+                            else
+                            {
+                                <div class="text-center text-[11px] font-semibold text-[#587276] py-2 bg-[#f4f8f7] rounded-full">الحجز متاح لحسابات المرضى</div>
+                            }
+                        </div>
+                    </div>
+                }
+            </div>
+        </section>
+    }
 </div>
+
+<!-- ==================== DARK EMERALD GLASS TESTIMONIALS BAND ==================== -->
+@if (Model.Testimonials.Any())
+{
+    <section class="mc-medora-dark-band text-white py-20 mc-reveal">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 space-y-10">
+            <div class="flex flex-wrap items-end justify-between gap-4">
+                <div>
+                    <span class="inline-flex items-center gap-1.5 px-3.5 py-1 rounded-full text-xs font-bold bg-[#c8f169]/15 text-[#c8f169]">
+                        <i data-lucide="message-square-quote" class="w-3.5 h-3.5"></i>
+                        <span>آراء وتجارب مرضانا</span>
+                    </span>
+                    <h2 class="text-2xl sm:text-3xl font-bold text-white mt-2">ثقة مرضانا هي مقياس نجاحنا</h2>
+                </div>
+                <p class="text-xs text-white/70 max-w-md">تقييمات حقيقية لتجربة الحجز السريع والطابور الذكي بـ QR والروشتات الرقمية داخل عيادات MediCare.</p>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                @foreach (var t in Model.Testimonials)
+                {
+                    <div class="rounded-3xl bg-white/[0.07] border border-white/15 backdrop-blur-md p-6 flex flex-col justify-between gap-5">
+                        <div class="space-y-3">
+                            <span class="inline-block px-2.5 py-0.5 rounded-full bg-white/10 text-[#c8f169] text-[10px] font-bold">@t.Tag</span>
+                            <p class="text-xs sm:text-sm text-white/85 leading-relaxed font-normal">"@t.Quote"</p>
+                        </div>
+                        <div class="pt-4 border-t border-white/10 flex items-center justify-between gap-2">
+                            <div>
+                                <div class="text-sm font-bold text-white">@t.Name</div>
+                                <div class="text-[11px] text-white/60">@t.Role</div>
+                            </div>
+                            <span class="px-2.5 py-1 rounded-full bg-[#c8f169]/15 text-[#c8f169] text-xs font-extrabold">@t.Rating / 5</span>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    </section>
+}
+
+<!-- ==================== CONSULTATION FORM + DYNAMIC FAQ ACCORDION ==================== -->
+<div class="max-w-7xl mx-auto px-4 sm:px-6 py-20">
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-start mc-reveal">
+        <!-- Consultation Inquiry Form (6 Cols) -->
+        <div class="lg:col-span-6 bg-white rounded-3xl p-7 border border-[#dceae8] shadow-sm space-y-5">
+            <div>
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#e3f3f1] text-[#145d5e]">
+                    <i data-lucide="phone-call" class="w-3.5 h-3.5"></i>
+                    <span>تواصل مع مكتب العيادة</span>
+                </span>
+                <h2 class="text-2xl font-bold text-[#0c292d] mt-2">هل تحتاج مساعدة في اختيار الطبيب؟</h2>
+                <p class="text-xs text-[#587276] mt-1">أرسل استفسارك وسيتواصل معك فريق التنسيق الطبي لتحديد الموعد الأنسب.</p>
+            </div>
+
+            <div id="home-consult-success" class="hidden p-4 rounded-2xl bg-[#eaf6f4] border border-[#b9dfda] text-xs font-bold text-[#0f4d52]">
+                تم استلام طلبك بنجاح! سيتواصل معك فريق MediCare في أقرب وقت لتأكيد الموعد.
+            </div>
+
+            <form id="home-consult-form" class="space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-[#0c292d] mb-1.5">الاسم الكامل *</label>
+                        <input id="cf-name" type="text" required maxlength="100" placeholder="أدخل اسمك الكامل" class="w-full p-3 rounded-xl bg-[#f4f8f7] border border-[#d5e5e3] text-xs font-semibold focus:outline-none focus:bg-white focus:border-[#145d5e]" />
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-[#0c292d] mb-1.5">رقم الهاتف *</label>
+                        <input id="cf-phone" type="tel" required maxlength="15" pattern="[0-9+\-\s]{7,15}" placeholder="010XXXXXXXX" class="w-full p-3 rounded-xl bg-[#f4f8f7] border border-[#d5e5e3] text-xs font-semibold focus:outline-none focus:bg-white focus:border-[#145d5e]" />
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-bold text-[#0c292d] mb-1.5">التخصص المطلوب</label>
+                        <select id="cf-dept" class="w-full p-3 rounded-xl bg-[#f4f8f7] border border-[#d5e5e3] text-xs font-bold">
+                            @foreach (var sp in Model.Specializations)
+                            {
+                                <option>@sp.Name</option>
+                            }
+                            <option>غير متأكد (أحتاج ترشيح طبي)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-bold text-[#0c292d] mb-1.5">الفترة المفضلة</label>
+                        <select id="cf-time" class="w-full p-3 rounded-xl bg-[#f4f8f7] border border-[#d5e5e3] text-xs font-bold">
+                            <option>صباحاً (09:00 ص - 01:00 م)</option>
+                            <option>ظهراً (01:00 م - 05:00 م)</option>
+                            <option>مساءً (05:00 م - 09:00 م)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-bold text-[#0c292d] mb-1.5">ملاحظات أو استفسار (اختياري)</label>
+                    <textarea id="cf-notes" rows="3" maxlength="500" placeholder="اكتب أي تفاصيل إضافية..." class="w-full p-3 rounded-xl bg-[#f4f8f7] border border-[#d5e5e3] text-xs font-semibold focus:outline-none focus:bg-white focus:border-[#145d5e]"></textarea>
+                </div>
+
+                <button type="submit" class="w-full py-3.5 rounded-full font-extrabold text-xs bg-[#0d3236] hover:bg-[#145d5e] text-[#c8f169] shadow-md flex items-center justify-center gap-2 transition">
+                    <i data-lucide="send" class="w-4 h-4"></i>
+                    <span>إرسال طلب التواصل</span>
+                </button>
+            </form>
+        </div>
+
+        <!-- Dynamic FAQ Accordion (6 Cols) -->
+        <div class="lg:col-span-6 space-y-5">
+            <div>
+                <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-[#e3f3f1] text-[#145d5e]">
+                    <i data-lucide="help-circle" class="w-3.5 h-3.5"></i>
+                    <span>إجابات واضحة</span>
+                </span>
+                <h2 class="text-2xl font-bold text-[#0c292d] mt-2">الأسئلة الشائعة حول الحجز والطابور الذكي</h2>
+            </div>
+
+            <div class="space-y-3" id="home-faq-accordion">
+                @for (int i = 0; i < Model.Faqs.Count; i++)
+                {
+                    var faq = Model.Faqs[i];
+                    bool isFirst = i == 0;
+                    <div class="faq-card bg-white rounded-2xl border @(isFirst ? "border-[#9ec8c3] shadow-sm" : "border-[#dceae8]") transition-all duration-200 overflow-hidden">
+                        <button type="button" class="faq-toggle w-full p-5 text-right flex justify-between items-center gap-4 hover:bg-[#f4f8f7]/70 transition-colors">
+                            <span class="text-sm font-bold text-[#0c292d]">@faq.Question</span>
+                            <span class="faq-chevron shrink-0 @(isFirst ? "rotate-180 text-[#145d5e]" : "text-[#587276]")">
+                                <i data-lucide="chevron-down" class="w-4 h-4"></i>
+                            </span>
+                        </button>
+                        <div class="faq-body @(isFirst ? "" : "hidden") px-5 pb-5 pt-2 text-xs text-[#587276] leading-relaxed border-t border-[#ebf3f2]">
+                            @faq.Answer
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    </section>
+</div>
+
+@section Scripts {
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+  document.querySelectorAll('.hero-slot-btn').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.querySelectorAll('.hero-slot-btn').forEach(function (b) {
+        b.className = 'hero-slot-btn py-2.5 px-3 rounded-xl text-xs font-bold border transition-all duration-200 bg-[#f4f8f7] text-[#0c292d] border-[#dceae8] hover:bg-white hover:border-[#145d5e]';
+      });
+      btn.className = 'hero-slot-btn py-2.5 px-3 rounded-xl text-xs font-bold border transition-all duration-200 bg-[#0d3236] text-[#c8f169] border-transparent shadow-md';
+      document.getElementById('hero-start-time').value = btn.getAttribute('data-start');
+      document.getElementById('hero-end-time').value = btn.getAttribute('data-end');
+      const txt = document.getElementById('hero-book-btn-text');
+      if (txt) txt.textContent = 'تأكيد حجز الموعد (' + btn.getAttribute('data-label') + ')';
+    });
+  });
+
+  document.querySelectorAll('.faq-toggle').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      const card = btn.closest('.faq-card');
+      const body = card.querySelector('.faq-body');
+      const chev = card.querySelector('.faq-chevron');
+      const wasHidden = body.classList.contains('hidden');
+      document.querySelectorAll('.faq-body').forEach(function (b) { b.classList.add('hidden'); });
+      document.querySelectorAll('.faq-chevron').forEach(function (c) { c.classList.remove('rotate-180', 'text-[#145d5e]'); c.classList.add('text-[#587276]'); });
+      document.querySelectorAll('.faq-card').forEach(function (k) { k.classList.remove('border-[#9ec8c3]', 'shadow-sm'); k.classList.add('border-[#dceae8]'); });
+      if (wasHidden) {
+        body.classList.remove('hidden');
+        chev.classList.add('rotate-180', 'text-[#145d5e]');
+        chev.classList.remove('text-[#587276]');
+        card.classList.add('border-[#9ec8c3]', 'shadow-sm');
+        card.classList.remove('border-[#dceae8]');
+      }
+    });
+  });
+
+  const form = document.getElementById('home-consult-form');
+  const successBox = document.getElementById('home-consult-success');
+  if (form && successBox) {
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      const name = document.getElementById('cf-name').value.trim();
+      const phone = document.getElementById('cf-phone').value.trim();
+      if (!name || !phone) return;
+      successBox.classList.remove('hidden');
+      form.reset();
+    });
+  }
+});
+</script>
+}

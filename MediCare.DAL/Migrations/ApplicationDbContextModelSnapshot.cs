@@ -417,7 +417,7 @@ namespace MediCare.DAL.Migrations
                     b.HasOne("MediCare.DAL.Entities.Specialization", "Specialization")
                         .WithMany("Doctors")
                         .HasForeignKey("SpecializationId")
-                        .OnDelete(DeleteBehavior.Cascade)
+                        .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
 
                     b.HasOne("MediCare.DAL.Entities.ApplicationUser", "User")

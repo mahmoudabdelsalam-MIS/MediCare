@@ -2,150 +2,95 @@ using System.Security.Claims;
 using System.Text.Json;
 using MediCare.BLL.DTOs;
 using MediCare.BLL.Services.Interfaces;
+using MediCare.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace MediCare.Controllers
 {
-    [ApiController]
-    [Route("api/[controller]")]
-    [Authorize]
-    public class PrescriptionsController : ControllerBase
+    [Authorize(Roles = "Patient,Doctor,Admin")]
+    public class PrescriptionsController : Controller
     {
         private readonly IPrescriptionService _prescriptionService;
         private readonly IMedicalRecordService _medicalRecordService;
+        private readonly IAppointmentService _appointmentService;
+        private readonly IPatientService _patientService;
 
         public PrescriptionsController(
             IPrescriptionService prescriptionService,
-            IMedicalRecordService medicalRecordService)
+            IMedicalRecordService medicalRecordService,
+            IAppointmentService appointmentService,
+            IPatientService patientService)
         {
             _prescriptionService = prescriptionService;
             _medicalRecordService = medicalRecordService;
+            _appointmentService = appointmentService;
+            _patientService = patientService;
         }
 
-        /// <summary>
-        /// روشتات كشف معين (الأدمن والدكتور يشوفوا أى كشف، المريض يشوف كشوفاته بس)
-        /// </summary>
-        [HttpGet("record/{medicalRecordId:int}")]
-        public async Task<IActionResult> GetByRecord(int medicalRecordId)
+        [HttpGet]
+        public async Task<IActionResult> Index(int? patientId)
         {
-            if (!await CanAccessRecordAsync(medicalRecordId))
+            int targetPatientId;
+            if (User.IsInRole("Admin") || User.IsInRole("Doctor"))
             {
-                return Forbid();
+                var patients = (await _patientService.GetAllAsync()).ToList();
+                targetPatientId = patientId ?? patients.FirstOrDefault()?.PatientId ?? 0;
+            }
+            else
+            {
+                if (!int.TryParse(User.FindFirstValue("PatientId"), out targetPatientId))
+                    return Forbid();
             }
 
-            var prescriptions = await _prescriptionService.GetByMedicalRecordIdAsync(medicalRecordId);
-            return Ok(prescriptions);
-        }
+            var patient = targetPatientId > 0 ? await _patientService.GetByIdAsync(targetPatientId) : null;
+            var prescriptions = targetPatientId > 0
+                ? (await _prescriptionService.GetByPatientIdAsync(targetPatientId))
+                    .OrderByDescending(p => p.PrescriptionDate)
+                    .ToList()
+                : new List<PrescriptionDto>();
 
-        /// <summary>
-        /// كل روشتات مريض معين (الأدمن والدكتور يشوفوا أى مريض، المريض يشوف روشتاته بس)
-        /// </summary>
-        [HttpGet("patient/{patientId:int}")]
-        public async Task<IActionResult> GetByPatient(int patientId)
-        {
-            if (!CanAccessPatient(patientId))
+            var vm = new PrescriptionsPageViewModel
             {
-                return Forbid();
-            }
+                Prescriptions = prescriptions,
+                PatientName = patient?.FullName ?? User.Identity?.Name ?? "المريض"
+            };
 
-            var prescriptions = await _prescriptionService.GetByPatientIdAsync(patientId);
-            return Ok(prescriptions.OrderByDescending(p => p.PrescriptionDate));
+            return View(vm);
         }
 
-        /// <summary>
-        /// الدكتور بيكتب روشتة جديدة (الـ DoctorId بيتاخد من الكوكى مش من الطلب)
-        /// </summary>
         [Authorize(Roles = "Doctor")]
         [HttpPost]
-        public async Task<IActionResult> Create([FromBody] CreatePrescriptionDto dto)
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Create(CreatePrescriptionDto dto)
         {
-            if (!ModelState.IsValid)
-            {
-                return BadRequest(ModelState);
-            }
-
-            if (!TryGetClaimId("DoctorId", out int doctorId))
-            {
+            if (!int.TryParse(User.FindFirstValue("DoctorId"), out int doctorId))
                 return Forbid();
-            }
 
-            // الدكتور اللى فى الجلسة هو اللى كاتب الروشتة حتى لو بعت DoctorId تانى
             dto.DoctorId = doctorId;
-
-            if (!IsValidJson(dto.MedicationsJson))
+            var record = await _medicalRecordService.GetByIdAsync(dto.MedicalRecordId);
+            if (record == null)
             {
-                return BadRequest(new { message = "قائمة الأدوية (MedicationsJson) لازم تكون JSON صالح." });
+                TempData["Error"] = "رقم الكشف (MedicalRecordId) غير صحيح.";
+                return RedirectToAction("Workspace", "MedicalRecords");
             }
+
+            var myAppointments = await _appointmentService.GetByDoctorIdAsync(doctorId);
+            if (!myAppointments.Any(a => a.AppointmentId == record.AppointmentId))
+                return Forbid();
 
             try
             {
-                var created = await _prescriptionService.CreatePrescriptionAsync(dto);
-                return CreatedAtAction(nameof(GetByRecord),
-                    new { medicalRecordId = created.MedicalRecordId }, created);
+                using var _ = JsonDocument.Parse(dto.MedicationsJson);
+                await _prescriptionService.CreatePrescriptionAsync(dto);
+                TempData["Success"] = "تم إصدار الروشتة الطبية وحفظها بنجاح.";
             }
-            catch (DbUpdateException)
+            catch (Exception ex)
             {
-                // غالباً MedicalRecordId مش موجود
-                return BadRequest(new { message = "رقم الكشف (MedicalRecordId) غير صحيح." });
+                TempData["Error"] = ex.Message;
             }
-            catch (Exception)
-            {
-                return StatusCode(StatusCodes.Status500InternalServerError,
-                    new { message = "حدث خطأ غير متوقع أثناء حفظ الروشتة." });
-            }
+
+            return RedirectToAction("Index", "MedicalRecords", new { patientId = record.PatientId });
         }
-
-        #region Helper Methods
-
-        private static bool IsValidJson(string json)
-        {
-            if (string.IsNullOrWhiteSpace(json)) return false;
-
-            try
-            {
-                using var _ = JsonDocument.Parse(json);
-                return true;
-            }
-            catch (JsonException)
-            {
-                return false;
-            }
-        }
-
-        // المريض يقدر يشوف الكشف ده بس لو من كشوفاته هو
-        private async Task<bool> CanAccessRecordAsync(int medicalRecordId)
-        {
-            if (User.IsInRole("Admin") || User.IsInRole("Doctor"))
-            {
-                return true;
-            }
-
-            if (!TryGetClaimId("PatientId", out int currentPatientId))
-            {
-                return false;
-            }
-
-            var myRecords = await _medicalRecordService.GetByPatientIdAsync(currentPatientId);
-            return myRecords.Any(r => r.MedicalRecordId == medicalRecordId);
-        }
-
-        private bool CanAccessPatient(int patientId)
-        {
-            if (User.IsInRole("Admin") || User.IsInRole("Doctor"))
-            {
-                return true;
-            }
-
-            return TryGetClaimId("PatientId", out int currentPatientId) && currentPatientId == patientId;
-        }
-
-        private bool TryGetClaimId(string claimType, out int id)
-        {
-            return int.TryParse(User.FindFirstValue(claimType), out id);
-        }
-
-        #endregion
     }
 }

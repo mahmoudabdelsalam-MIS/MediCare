@@ -1,0 +1,24 @@
+@{
+    ViewData["Title"] = "غير مصرح بالوصول";
+}
+
+<section class="mc-medora-page-banner text-white pb-10">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 text-center">
+        <span class="px-3 py-1 rounded-full text-xs font-bold bg-[#c8f169]/15 text-[#c8f169]">صلاحيات الوصول</span>
+        <h1 class="text-2xl sm:text-3xl font-bold text-white mt-2">غير مصرح بالوصول لهذه الصفحة</h1>
+    </div>
+</section>
+
+<div class="max-w-xl mx-auto px-4 py-14 text-center space-y-5">
+    <div class="w-16 h-16 rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center mx-auto">
+        <i data-lucide="shield-alert" class="w-8 h-8"></i>
+    </div>
+    <h2 class="text-xl font-extrabold text-[#0c292d]">عذراً، لا تملك صلاحية الوصول لهذه الصفحة</h2>
+    <p class="text-xs sm:text-sm text-[#587276] leading-relaxed">
+        هذه الصفحة مخصصة لصلاحية معينة (مثل الطبيب أو موظف الاستقبال أو مدير النظام) حفاظاً على سرية البيانات الطبية للمرضى.
+    </p>
+    <div class="flex justify-center gap-3 pt-2">
+        <a asp-controller="Home" asp-action="Index" class="px-6 py-2.5 rounded-full bg-[#c8f169] hover:bg-[#d5f682] text-[#0a2a2e] text-xs font-extrabold shadow-md transition">العودة للرئيسية</a>
+        <a asp-controller="Account" asp-action="Login" class="px-6 py-2.5 rounded-full bg-white border border-[#dceae8] text-[#0c292d] text-xs font-bold hover:bg-[#eaf6f4] transition">تسجيل الدخول بحساب آخر</a>
+    </div>
+</div>

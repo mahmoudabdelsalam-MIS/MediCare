@@ -1,126 +1,130 @@
 using System.Security.Claims;
 using MediCare.BLL.DTOs;
 using MediCare.BLL.Services.Interfaces;
+using MediCare.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace MediCare.Controllers
 {
-    [ApiController]
-    [Route("api/[controller]")]
-    [Authorize]
-    public class TreatmentPlansController : ControllerBase
+    [Authorize(Roles = "Patient,Doctor,Admin")]
+    public class TreatmentPlansController : Controller
     {
         private readonly ITreatmentPlanService _treatmentPlanService;
         private readonly IMedicalRecordService _medicalRecordService;
+        private readonly IAppointmentService _appointmentService;
+        private readonly IPatientService _patientService;
 
         public TreatmentPlansController(
             ITreatmentPlanService treatmentPlanService,
-            IMedicalRecordService medicalRecordService)
+            IMedicalRecordService medicalRecordService,
+            IAppointmentService appointmentService,
+            IPatientService patientService)
         {
             _treatmentPlanService = treatmentPlanService;
             _medicalRecordService = medicalRecordService;
+            _appointmentService = appointmentService;
+            _patientService = patientService;
         }
 
-        /// <summary>
-        /// خطط العلاج الخاصة بكشف معين (الأدمن والدكتور يشوفوا أى كشف، المريض يشوف كشوفاته بس)
-        /// </summary>
-        [HttpGet("record/{medicalRecordId:int}")]
-        public async Task<IActionResult> GetByRecord(int medicalRecordId)
+        [HttpGet]
+        public async Task<IActionResult> Index(int? patientId)
         {
-            if (!await CanAccessRecordAsync(medicalRecordId))
+            int targetPatientId;
+            if (User.IsInRole("Admin") || User.IsInRole("Doctor"))
             {
-                return Forbid();
+                var patients = (await _patientService.GetAllAsync()).ToList();
+                targetPatientId = patientId ?? patients.FirstOrDefault()?.PatientId ?? 0;
+            }
+            else
+            {
+                if (!int.TryParse(User.FindFirstValue("PatientId"), out targetPatientId))
+                    return Forbid();
             }
 
-            var plans = await _treatmentPlanService.GetByMedicalRecordIdAsync(medicalRecordId);
-            return Ok(plans);
+            var records = targetPatientId > 0
+                ? (await _medicalRecordService.GetByPatientIdAsync(targetPatientId)).OrderByDescending(r => r.RecordedAt).ToList()
+                : new List<MedicalRecordDto>();
+
+            var allPlans = new List<TreatmentPlanDto>();
+            foreach (var rec in records)
+            {
+                var plans = await _treatmentPlanService.GetByMedicalRecordIdAsync(rec.MedicalRecordId);
+                allPlans.AddRange(plans);
+            }
+
+            var vm = new TreatmentPlansPageViewModel
+            {
+                Plans = allPlans.OrderByDescending(p => p.StartDate).ToList(),
+                AvailableRecords = records
+            };
+
+            return View(vm);
         }
 
-        /// <summary>
-        /// الدكتور بيكتب خطة علاج جديدة (الـ DoctorId بيتاخد من الكوكى)
-        /// </summary>
         [Authorize(Roles = "Doctor")]
         [HttpPost]
-        public async Task<IActionResult> Create([FromBody] CreateTreatmentPlanDto dto)
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Create(CreateTreatmentPlanDto dto)
         {
-            if (!ModelState.IsValid)
-            {
-                return BadRequest(ModelState);
-            }
-
-            if (!TryGetClaimId("DoctorId", out int doctorId))
-            {
+            if (!int.TryParse(User.FindFirstValue("DoctorId"), out int doctorId))
                 return Forbid();
-            }
 
             dto.DoctorId = doctorId;
+            var record = await _medicalRecordService.GetByIdAsync(dto.MedicalRecordId);
+            if (record == null)
+            {
+                TempData["Error"] = "رقم الكشف غير صحيح.";
+                return RedirectToAction(nameof(Index));
+            }
+
+            var myAppointments = await _appointmentService.GetByDoctorIdAsync(doctorId);
+            if (!myAppointments.Any(a => a.AppointmentId == record.AppointmentId))
+                return Forbid();
 
             if (dto.EndDate.HasValue && dto.EndDate.Value < dto.StartDate)
             {
-                return BadRequest(new { message = "تاريخ نهاية الخطة لازم يكون بعد تاريخ البداية." });
+                TempData["Error"] = "تاريخ نهاية الخطة لازم يكون بعد تاريخ البداية.";
+                return RedirectToAction(nameof(Index));
             }
 
             try
             {
-                var created = await _treatmentPlanService.CreatePlanAsync(dto);
-                return CreatedAtAction(nameof(GetByRecord),
-                    new { medicalRecordId = created.MedicalRecordId }, created);
+                await _treatmentPlanService.CreatePlanAsync(dto);
+                TempData["Success"] = "تم إنشاء الخطة العلاجية بنجاح.";
             }
-            catch (DbUpdateException)
+            catch (Exception ex)
             {
-                // غالباً MedicalRecordId مش موجود
-                return BadRequest(new { message = "رقم الكشف (MedicalRecordId) غير صحيح." });
+                TempData["Error"] = ex.Message;
             }
-            catch (Exception)
-            {
-                return StatusCode(StatusCodes.Status500InternalServerError,
-                    new { message = "حدث خطأ غير متوقع أثناء حفظ خطة العلاج." });
-            }
+
+            return RedirectToAction(nameof(Index), new { patientId = record.PatientId });
         }
 
-        /// <summary>
-        /// تحديد إن خطة العلاج خلصت (للدكتور والأدمن)
-        /// </summary>
         [Authorize(Roles = "Admin,Doctor")]
-        [HttpPut("{id:int}/complete")]
-        [HttpPost("{id:int}/complete")]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> Complete(int id)
         {
-            var done = await _treatmentPlanService.CompletePlanAsync(id);
-            if (!done)
+            var plan = await _treatmentPlanService.GetByIdAsync(id);
+            if (plan == null)
             {
-                return NotFound(new { message = "خطة العلاج دى مش موجودة." });
+                TempData["Error"] = "خطة العلاج غير موجودة.";
+                return RedirectToAction(nameof(Index));
             }
 
-            return Ok(new { message = "تم إنهاء خطة العلاج بنجاح." });
-        }
-
-        #region Helper Methods
-
-        // المريض يقدر يشوف الكشف ده بس لو من كشوفاته هو
-        private async Task<bool> CanAccessRecordAsync(int medicalRecordId)
-        {
-            if (User.IsInRole("Admin") || User.IsInRole("Doctor"))
+            if (User.IsInRole("Doctor") && !User.IsInRole("Admin"))
             {
-                return true;
+                if (!int.TryParse(User.FindFirstValue("DoctorId"), out int doctorId)) return Forbid();
+                var record = await _medicalRecordService.GetByIdAsync(plan.MedicalRecordId);
+                var myAppointments = await _appointmentService.GetByDoctorIdAsync(doctorId);
+                if (record == null || !myAppointments.Any(a => a.AppointmentId == record.AppointmentId))
+                    return Forbid();
             }
 
-            if (!TryGetClaimId("PatientId", out int currentPatientId))
-            {
-                return false;
-            }
-
-            var myRecords = await _medicalRecordService.GetByPatientIdAsync(currentPatientId);
-            return myRecords.Any(r => r.MedicalRecordId == medicalRecordId);
+            var ok = await _treatmentPlanService.CompletePlanAsync(id);
+            TempData[ok ? "Success" : "Error"] = ok ? "تم إنهاء الخطة العلاجية بنجاح." : "تعذر تحديث الخطة.";
+            return RedirectToAction(nameof(Index));
         }
-
-        private bool TryGetClaimId(string claimType, out int id)
-        {
-            return int.TryParse(User.FindFirstValue(claimType), out id);
-        }
-
-        #endregion
     }
 }

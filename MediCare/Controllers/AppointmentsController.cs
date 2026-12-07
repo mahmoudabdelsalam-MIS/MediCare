@@ -1,176 +1,289 @@
 using System.Security.Claims;
 using MediCare.BLL.DTOs;
 using MediCare.BLL.Services.Interfaces;
+using MediCare.DAL.Data;
+using MediCare.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace MediCare.Controllers
 {
-    [ApiController]
-    [Route("api/[controller]")]
-    [Authorize]
-    public class AppointmentsController : ControllerBase
+    public class AppointmentsController : Controller
     {
         private readonly IAppointmentService _appointmentService;
+        private readonly ApplicationDbContext _db;
 
-        public AppointmentsController(IAppointmentService appointmentService)
+        public AppointmentsController(IAppointmentService appointmentService, ApplicationDbContext db)
         {
             _appointmentService = appointmentService;
+            _db = db;
         }
 
-        /// <summary>
-        /// عرض كل الحجوزات في العيادة (للأدمن فقط)
-        /// </summary>
-        [Authorize(Roles = "Admin")]
+        [Authorize]
         [HttpGet]
-        public async Task<IActionResult> GetAll()
+        public async Task<IActionResult> Index(string? status)
         {
-            var appointments = await _appointmentService.GetAllAsync();
-            return Ok(appointments);
-        }
+            IEnumerable<AppointmentDto> appointments;
+            var role = User.FindFirstValue(ClaimTypes.Role) ?? "Patient";
 
-        /// <summary>
-        /// عرض حجوزات دكتور معين (الأدمن يشوف أي دكتور، الدكتور يشوف حجوزاته بس)
-        /// </summary>
-        [Authorize(Roles = "Admin,Doctor")]
-        [HttpGet("doctor/{doctorId:int}")]
-        public async Task<IActionResult> GetByDoctor(int doctorId)
-        {
-            if (User.IsInRole("Doctor"))
+            if (User.IsInRole("Admin") || User.IsInRole("Receptionist"))
             {
-                var doctorIdClaim = User.FindFirstValue("DoctorId");
-                if (!int.TryParse(doctorIdClaim, out int currentDoctorId) || currentDoctorId != doctorId)
-                {
-                    return Forbid();
-                }
+                appointments = await _appointmentService.GetAllAsync();
+            }
+            else if (User.IsInRole("Doctor"))
+            {
+                var docId = int.TryParse(User.FindFirstValue("DoctorId"), out var dId) ? dId : 0;
+                appointments = docId > 0 ? await _appointmentService.GetByDoctorIdAsync(docId) : Enumerable.Empty<AppointmentDto>();
+            }
+            else
+            {
+                var patId = int.TryParse(User.FindFirstValue("PatientId"), out var pId) ? pId : 0;
+                appointments = patId > 0 ? await _appointmentService.GetByPatientIdAsync(patId) : Enumerable.Empty<AppointmentDto>();
             }
 
-            var appointments = await _appointmentService.GetByDoctorIdAsync(doctorId);
-            return Ok(appointments);
-        }
-
-        /// <summary>
-        /// عرض حجوزات مريض معين (الأدمن والدكتور يشوفوا أي مريض، المريض يشوف حجوزاته بس)
-        /// </summary>
-        [HttpGet("patient/{patientId:int}")]
-        public async Task<IActionResult> GetByPatient(int patientId)
-        {
-            if (!CanAccessPatient(patientId))
+            if (!string.IsNullOrWhiteSpace(status) && status != "All")
             {
-                return Forbid();
+                appointments = appointments.Where(a => string.Equals(a.Status, status, StringComparison.OrdinalIgnoreCase));
             }
 
-            var appointments = await _appointmentService.GetByPatientIdAsync(patientId);
-            return Ok(appointments);
+            var vm = new AppointmentsIndexViewModel
+            {
+                Appointments = appointments.OrderByDescending(a => a.AppointmentDate).ThenByDescending(a => a.StartTime).ToList(),
+                SelectedStatus = status ?? "All",
+                CurrentRole = role
+            };
+
+            return View(vm);
         }
 
-        /// <summary>
-        /// حجز ميعاد جديد (المريض بيحجز لنفسه، الأدمن بيحجز لأي مريض من الاستقبال)
-        /// </summary>
+        // المريض فقط يحجز موعد — الدكتور والأدمن وموظف الاستقبال لا يحجزون لأنفسهم
+        [Authorize]
         [HttpPost]
-        public async Task<IActionResult> Book([FromBody] CreateAppointmentDto dto)
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Book(CreateAppointmentDto dto)
         {
-            if (!ModelState.IsValid)
+            if (!User.IsInRole("Patient"))
             {
-                return BadRequest(ModelState);
+                TempData["Error"] = "حجز المواعيد متاح لحسابات المرضى فقط، يرجى تسجيل الدخول بحساب مريض أولاً.";
+                return RedirectToAction("Index", "Home");
             }
 
-            // المريض يحجز لنفسه بس، حتى لو بعت PatientId تاني في الطلب
-            if (User.IsInRole("Patient"))
-            {
-                var patientIdClaim = User.FindFirstValue("PatientId");
-                if (!int.TryParse(patientIdClaim, out int currentPatientId))
-                {
-                    return Forbid();
-                }
+            var patientIdClaim = User.FindFirstValue("PatientId");
+            if (!int.TryParse(patientIdClaim, out int currentPatientId))
+                return Forbid();
 
-                dto.PatientId = currentPatientId;
-            }
+            dto.PatientId = currentPatientId;
 
             try
             {
-                var appointment = await _appointmentService.BookAppointmentAsync(dto);
-                return Ok(appointment);
+                var created = await _appointmentService.BookAppointmentAsync(dto);
+                TempData["Success"] = $"تم تأكيد حجز الموعد رقم #{created.AppointmentId} مع {created.DoctorName} يوم {created.AppointmentDate:yyyy-MM-dd} الساعة {created.StartTime:hh:mm tt}.";
+                return RedirectToAction(nameof(Index));
             }
             catch (Exception ex)
             {
-                // أخطاء الحجز المعروفة (ميعاد متعارض، بيانات ناقصة) بتوصل برسالة عربية من الـ Service
-                return BadRequest(new { message = ex.Message });
+                TempData["Error"] = ex.Message;
+                return RedirectToAction("Details", "Doctors", new { id = dto.DoctorId });
             }
         }
 
-        /// <summary>
-        /// إلغاء حجز (المريض يلغي حجوزاته بس، الأدمن يلغي أي حجز)
-        /// </summary>
-        [HttpPut("{id:int}/cancel")]
-        [HttpPost("{id:int}/cancel")]
+        [Authorize]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
         public async Task<IActionResult> Cancel(int id)
         {
             if (User.IsInRole("Patient"))
             {
                 var patientIdClaim = User.FindFirstValue("PatientId");
-                if (!int.TryParse(patientIdClaim, out int currentPatientId))
-                {
-                    return Forbid();
-                }
-
-                // نتأكد إن الحجز ده فعلاً بتاع المريض صاحب الجلسة
-                var patientAppointments = await _appointmentService.GetByPatientIdAsync(currentPatientId);
-                if (!patientAppointments.Any(a => a.AppointmentId == id))
-                {
-                    return Forbid();
-                }
+                if (!int.TryParse(patientIdClaim, out int currentPatientId)) return Forbid();
+                var mine = await _appointmentService.GetByPatientIdAsync(currentPatientId);
+                if (!mine.Any(a => a.AppointmentId == id)) return Forbid();
             }
-            else if (!User.IsInRole("Admin") && !User.IsInRole("Doctor"))
+            else if (User.IsInRole("Doctor") && !User.IsInRole("Admin"))
+            {
+                var doctorIdClaim = User.FindFirstValue("DoctorId");
+                if (!int.TryParse(doctorIdClaim, out int currentDoctorId)) return Forbid();
+                var mine = await _appointmentService.GetByDoctorIdAsync(currentDoctorId);
+                if (!mine.Any(a => a.AppointmentId == id)) return Forbid();
+            }
+            else if (!User.IsInRole("Admin") && !User.IsInRole("Receptionist"))
             {
                 return Forbid();
             }
 
-            var cancelled = await _appointmentService.CancelAppointmentAsync(id);
-            if (!cancelled)
-            {
-                return NotFound(new { message = "الحجز ده مش موجود." });
-            }
-
-            return Ok(new { message = "تم إلغاء الحجز بنجاح." });
-        }
-
-        /// <summary>
-        /// تسجيل حضور المريض في الاستقبال (Check-In) وإصدار رقم تذكرة الطابور (للأدمن والدكتور)
-        /// </summary>
-        [Authorize(Roles = "Admin,Doctor")]
-        [HttpPost("{id:int}/check-in")]
-        public async Task<IActionResult> CheckIn(int id)
-        {
             try
             {
-                var queueNumber = await _appointmentService.CheckInAndGenerateTicketAsync(id);
-                return Ok(new
-                {
-                    queueNumber,
-                    message = $"تم تسجيل الحضور، رقم الدور هو {queueNumber}."
-                });
+                var ok = await _appointmentService.CancelAppointmentAsync(id);
+                TempData[ok ? "Success" : "Error"] = ok ? "تم إلغاء الحجز بنجاح." : "الحجز غير موجود.";
             }
             catch (Exception ex)
             {
-                return BadRequest(new { message = ex.Message });
+                TempData["Error"] = ex.Message;
             }
+
+            return RedirectToAction(nameof(Index));
         }
 
-        #region Helper Methods
-
-        // الأدمن والدكتور ليهم صلاحية على أي مريض، المريض ليه صلاحية على نفسه بس
-        private bool CanAccessPatient(int patientId)
+        // موظف الاستقبال والأدمن والطبيب يقدروا يعملوا Check-In وإصدار تذكرة QR
+        [Authorize(Roles = "Receptionist,Admin,Doctor")]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> CheckIn(int id, string? returnAction = null)
         {
-            if (User.IsInRole("Admin") || User.IsInRole("Doctor"))
+            if (User.IsInRole("Doctor") && !User.IsInRole("Admin") && !User.IsInRole("Receptionist"))
             {
-                return true;
+                var doctorIdClaim = User.FindFirstValue("DoctorId");
+                if (!int.TryParse(doctorIdClaim, out int currentDoctorId)) return Forbid();
+                var mine = await _appointmentService.GetByDoctorIdAsync(currentDoctorId);
+                if (!mine.Any(a => a.AppointmentId == id)) return Forbid();
             }
 
-            var patientIdClaim = User.FindFirstValue("PatientId");
-            return int.TryParse(patientIdClaim, out int currentPatientId) && currentPatientId == patientId;
+            try
+            {
+                var queueNumber = await _appointmentService.CheckInAndGenerateTicketAsync(id);
+                TempData["Success"] = $"تم تسجيل الحضور بنجاح! رقم تذكرة الطابور هو Q-{queueNumber:D3}.";
+            }
+            catch (Exception ex)
+            {
+                TempData["Error"] = ex.Message;
+            }
+
+            if (string.Equals(returnAction, "QueueDesk", StringComparison.OrdinalIgnoreCase))
+                return RedirectToAction(nameof(QueueDesk));
+
+            return RedirectToAction(nameof(Index));
         }
 
-        #endregion
+        [HttpGet]
+        public async Task<IActionResult> Queue()
+        {
+            var vm = await BuildQueueViewModelAsync();
+            return View(vm);
+        }
+
+        [HttpGet]
+        public async Task<IActionResult> TvDisplay()
+        {
+            var vm = await BuildQueueViewModelAsync();
+            return View(vm);
+        }
+
+        [Authorize(Roles = "Receptionist,Admin,Doctor")]
+        [HttpGet]
+        public async Task<IActionResult> QueueDesk()
+        {
+            var vm = await BuildQueueViewModelAsync();
+            var today = DateOnly.FromDateTime(DateTime.Today);
+            var allToday = (User.IsInRole("Admin") || User.IsInRole("Receptionist"))
+                ? await _appointmentService.GetAllAsync()
+                : await _appointmentService.GetByDoctorIdAsync(int.Parse(User.FindFirstValue("DoctorId")!));
+
+            vm.TodayPendingCheckIn = allToday
+                .Where(a => a.AppointmentDate == today && a.Status == "Scheduled")
+                .OrderBy(a => a.StartTime)
+                .ToList();
+
+            return View(vm);
+        }
+
+        [Authorize(Roles = "Receptionist,Admin,Doctor")]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> UpdateQueueStatus(int ticketId, string status)
+        {
+            var ticket = await _db.QueueTickets.FirstOrDefaultAsync(t => t.TicketId == ticketId);
+            if (ticket == null)
+            {
+                TempData["Error"] = "التذكرة غير موجودة.";
+                return RedirectToAction(nameof(QueueDesk));
+            }
+
+            ticket.Status = status;
+            if (status == "Completed") ticket.CompletedAt = DateTime.Now;
+            await _db.SaveChangesAsync();
+
+            TempData["Success"] = $"تم تحديث حالة التذكرة Q-{ticket.QueueNumber:D3} إلى {ArabicHelper.TranslateQueueStatus(status)}.";
+            return RedirectToAction(nameof(QueueDesk));
+        }
+
+        [Authorize(Roles = "Receptionist,Admin,Doctor")]
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> CallNext()
+        {
+            var today = DateOnly.FromDateTime(DateTime.Today);
+            var tickets = await _db.QueueTickets
+                .Include(t => t.Appointment)
+                .Where(t => t.Appointment.AppointmentDate == today && t.Status != "Completed" && t.Status != "Cancelled")
+                .OrderBy(t => t.QueueNumber)
+                .ToListAsync();
+
+            var currentCalled = tickets.FirstOrDefault(t => t.Status == "Called");
+            if (currentCalled != null) currentCalled.Status = "Serving";
+
+            var nextWaiting = tickets.FirstOrDefault(t => t.Status == "Waiting");
+            if (nextWaiting != null)
+            {
+                nextWaiting.Status = "Called";
+                await _db.SaveChangesAsync();
+                TempData["Success"] = $"تم نداء التذكرة التالية Q-{nextWaiting.QueueNumber:D3}.";
+            }
+            else
+            {
+                await _db.SaveChangesAsync();
+                TempData["Error"] = "لا توجد تذاكر أخرى في حالة الانتظار اليوم.";
+            }
+
+            return RedirectToAction(nameof(QueueDesk));
+        }
+
+        private async Task<QueuePageViewModel> BuildQueueViewModelAsync()
+        {
+            var today = DateOnly.FromDateTime(DateTime.Today);
+            var currentPatientId = int.TryParse(User.FindFirstValue("PatientId"), out var pid) ? pid : (int?)null;
+
+            var tickets = await _db.QueueTickets
+                .AsNoTracking()
+                .Include(t => t.Appointment).ThenInclude(a => a.Doctor).ThenInclude(d => d.User)
+                .Include(t => t.Appointment).ThenInclude(a => a.Doctor).ThenInclude(d => d.Specialization)
+                .Where(t => t.Appointment.AppointmentDate == today && t.Status != "Cancelled")
+                .OrderBy(t => t.QueueNumber)
+                .ToListAsync();
+
+            int waitingIndex = 0;
+            var items = tickets.Select(t =>
+            {
+                int est = 0;
+                if (t.Status == "Waiting")
+                {
+                    waitingIndex++;
+                    est = waitingIndex * 12;
+                }
+                else if (t.Status == "Called")
+                {
+                    est = 2;
+                }
+
+                return new QueueItemViewModel
+                {
+                    TicketId = t.TicketId,
+                    AppointmentId = t.AppointmentId,
+                    QueueNumber = t.QueueNumber,
+                    DoctorName = t.Appointment.Doctor?.User?.FullName ?? "الطبيب",
+                    SpecializationName = t.Appointment.Doctor?.Specialization?.Name ?? "",
+                    Status = t.Status,
+                    CheckInTime = t.CheckInTime,
+                    IsCurrentUser = currentPatientId.HasValue && t.Appointment.PatientId == currentPatientId.Value,
+                    EstimatedWaitMinutes = est
+                };
+            }).ToList();
+
+            return new QueuePageViewModel
+            {
+                TodayTickets = items,
+                MyTicket = items.FirstOrDefault(i => i.IsCurrentUser) ?? items.FirstOrDefault(i => i.Status == "Waiting" || i.Status == "Called" || i.Status == "Serving")
+            };
+        }
     }
 }

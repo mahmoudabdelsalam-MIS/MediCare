@@ -34,10 +34,6 @@ namespace MediCare.BLL.Helpers
             if (string.IsNullOrEmpty(storedHash) || string.IsNullOrEmpty(password))
                 return false;
 
-            // دعم التوافق التراجعي: في حال وجود مستخدمين مسجلين مسبقاً بنص صريح (Plain Text)
-            if (string.Equals(storedHash, password, StringComparison.Ordinal))
-                return true;
-
             var parts = storedHash.Split('.');
             if (parts.Length != 2)
                 return false;

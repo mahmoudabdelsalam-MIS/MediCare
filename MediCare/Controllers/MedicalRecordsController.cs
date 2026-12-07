@@ -1,148 +1,202 @@
 using System.Security.Claims;
 using MediCare.BLL.DTOs;
 using MediCare.BLL.Services.Interfaces;
+using MediCare.DAL.Data;
+using MediCare.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace MediCare.Controllers
 {
-    [ApiController]
-    [Route("api/[controller]")]
-    [Authorize]
-    public class MedicalRecordsController : ControllerBase
+    [Authorize(Roles = "Patient,Doctor,Admin")]
+    public class MedicalRecordsController : Controller
     {
         private readonly IMedicalRecordService _medicalRecordService;
         private readonly IAppointmentService _appointmentService;
+        private readonly IPrescriptionService _prescriptionService;
+        private readonly ITreatmentPlanService _treatmentPlanService;
+        private readonly IPatientService _patientService;
+        private readonly IDoctorService _doctorService;
+        private readonly ApplicationDbContext _db;
 
         public MedicalRecordsController(
             IMedicalRecordService medicalRecordService,
-            IAppointmentService appointmentService)
+            IAppointmentService appointmentService,
+            IPrescriptionService prescriptionService,
+            ITreatmentPlanService treatmentPlanService,
+            IPatientService patientService,
+            IDoctorService doctorService,
+            ApplicationDbContext db)
         {
             _medicalRecordService = medicalRecordService;
             _appointmentService = appointmentService;
+            _prescriptionService = prescriptionService;
+            _treatmentPlanService = treatmentPlanService;
+            _patientService = patientService;
+            _doctorService = doctorService;
+            _db = db;
         }
 
-        /// <summary>
-        /// التاريخ المرضى للمريض (الأدمن والدكتور يشوفوا أى مريض، المريض يشوف تاريخه بس)
-        /// </summary>
-        [HttpGet("patient/{patientId:int}")]
-        public async Task<IActionResult> GetByPatient(int patientId)
+        [HttpGet]
+        public async Task<IActionResult> Index(int? patientId)
         {
-            if (!CanAccessPatient(patientId))
+            var vm = new MedicalRecordsPageViewModel();
+
+            if (User.IsInRole("Admin") || User.IsInRole("Doctor"))
             {
-                return Forbid();
+                vm.Patients = (await _patientService.GetAllAsync()).ToList();
+                vm.SelectedPatientId = patientId ?? vm.Patients.FirstOrDefault()?.PatientId;
+            }
+            else
+            {
+                if (!int.TryParse(User.FindFirstValue("PatientId"), out int currentPatientId))
+                    return Forbid();
+                vm.SelectedPatientId = currentPatientId;
             }
 
-            var records = await _medicalRecordService.GetByPatientIdAsync(patientId);
-            return Ok(records.OrderByDescending(r => r.RecordedAt));
+            if (vm.SelectedPatientId.HasValue)
+            {
+                vm.Records = (await _medicalRecordService.GetByPatientIdAsync(vm.SelectedPatientId.Value))
+                    .OrderByDescending(r => r.RecordedAt)
+                    .ToList();
+
+                foreach (var rec in vm.Records)
+                {
+                    vm.PrescriptionsByRecord[rec.MedicalRecordId] =
+                        (await _prescriptionService.GetByMedicalRecordIdAsync(rec.MedicalRecordId)).ToList();
+                    vm.PlansByRecord[rec.MedicalRecordId] =
+                        (await _treatmentPlanService.GetByMedicalRecordIdAsync(rec.MedicalRecordId)).ToList();
+                }
+            }
+
+            return View(vm);
         }
 
-        /// <summary>
-        /// الكشف الطبى الخاص بحجز معين
-        /// </summary>
-        [HttpGet("appointment/{appointmentId:int}")]
-        public async Task<IActionResult> GetByAppointment(int appointmentId)
+        [Authorize(Roles = "Doctor")]
+        [HttpGet]
+        public async Task<IActionResult> Workspace(int? appointmentId)
         {
-            var record = await _medicalRecordService.GetByAppointmentIdAsync(appointmentId);
-            if (record == null)
-            {
-                return NotFound(new { message = "مفيش كشف مسجل للحجز ده." });
-            }
-
-            if (!CanAccessPatient(record.PatientId))
-            {
+            if (!int.TryParse(User.FindFirstValue("DoctorId"), out int doctorId))
                 return Forbid();
+
+            var doctor = await _doctorService.GetByIdAsync(doctorId);
+            var appointments = (await _appointmentService.GetByDoctorIdAsync(doctorId))
+                .OrderByDescending(a => a.AppointmentDate).ThenByDescending(a => a.StartTime)
+                .ToList();
+
+            var selectedApt = appointmentId.HasValue
+                ? appointments.FirstOrDefault(a => a.AppointmentId == appointmentId.Value)
+                : appointments.FirstOrDefault(a => a.Status != "Cancelled" && a.Status != "Completed") ?? appointments.FirstOrDefault();
+
+            int? selectedPatientId = null;
+            if (selectedApt != null)
+            {
+                var aptEntity = await _db.Appointments.AsNoTracking()
+                    .FirstOrDefaultAsync(a => a.AppointmentId == selectedApt.AppointmentId);
+                selectedPatientId = aptEntity?.PatientId;
             }
 
-            return Ok(record);
+            var recentRecords = selectedPatientId.HasValue
+                ? (await _medicalRecordService.GetByPatientIdAsync(selectedPatientId.Value))
+                    .OrderByDescending(r => r.RecordedAt).Take(5).ToList()
+                : new List<MedicalRecordDto>();
+
+            var vm = new DoctorWorkspaceViewModel
+            {
+                Doctor = doctor,
+                Appointments = appointments,
+                SelectedAppointment = selectedApt,
+                SelectedPatientId = selectedPatientId,
+                RecentRecords = recentRecords
+            };
+
+            return View(vm);
         }
 
-        /// <summary>
-        /// الدكتور بيسجل التشخيص والكشف على حجز بتاعه (بيغير حالة الحجز لـ Completed)
-        /// </summary>
         [Authorize(Roles = "Doctor")]
         [HttpPost]
-        public async Task<IActionResult> Create([FromBody] CreateMedicalRecordDto dto)
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Create(
+            CreateMedicalRecordDto dto,
+            string? medicationsJson,
+            string? prescriptionNotes,
+            string? planDescription,
+            DateOnly? planStartDate,
+            DateOnly? planEndDate)
         {
-            if (!ModelState.IsValid)
-            {
-                return BadRequest(ModelState);
-            }
-
-            if (!TryGetClaimId("DoctorId", out int doctorId))
-            {
+            if (!int.TryParse(User.FindFirstValue("DoctorId"), out int doctorId))
                 return Forbid();
-            }
 
-            // 1. الحجز لازم يكون بتاع الدكتور صاحب الجلسة
             var doctorAppointments = await _appointmentService.GetByDoctorIdAsync(doctorId);
             var appointment = doctorAppointments.FirstOrDefault(a => a.AppointmentId == dto.AppointmentId);
             if (appointment == null)
             {
-                return StatusCode(StatusCodes.Status403Forbidden,
-                    new { message = "الحجز ده مش بتاعك أو مش موجود." });
+                TempData["Error"] = "الحجز ده مش بتاعك أو مش موجود.";
+                return RedirectToAction(nameof(Workspace));
             }
 
             if (string.Equals(appointment.Status, "Cancelled", StringComparison.OrdinalIgnoreCase))
             {
-                return BadRequest(new { message = "مينفعش تسجل كشف على حجز ملغى." });
+                TempData["Error"] = "مينفعش تسجل كشف على حجز ملغي.";
+                return RedirectToAction(nameof(Workspace), new { appointmentId = dto.AppointmentId });
             }
 
-            // 2. الحجز لازم يكون فعلاً بتاع المريض اللى اتبعت فى الطلب
-            var patientAppointments = await _appointmentService.GetByPatientIdAsync(dto.PatientId);
-            if (!patientAppointments.Any(a => a.AppointmentId == dto.AppointmentId))
-            {
-                return BadRequest(new { message = "الحجز ده مش تابع للمريض المحدد." });
-            }
-
-            // 3. كل حجز ليه كشف واحد بس
             var existing = await _medicalRecordService.GetByAppointmentIdAsync(dto.AppointmentId);
             if (existing != null)
             {
-                return Conflict(new { message = "الكشف الخاص بالحجز ده متسجل قبل كده." });
+                TempData["Error"] = "الكشف الخاص بالحجز ده متسجل قبل كده.";
+                return RedirectToAction(nameof(Workspace), new { appointmentId = dto.AppointmentId });
             }
 
-            // 4. لو ده كشف متابعة، الكشف الأصلى لازم يكون لنفس المريض
-            if (dto.ParentRecordId.HasValue)
+            // Ensure real PatientId from DB appointment
+            var aptEntity = await _db.Appointments.AsNoTracking()
+                .FirstOrDefaultAsync(a => a.AppointmentId == dto.AppointmentId);
+            if (aptEntity == null)
             {
-                var patientRecords = await _medicalRecordService.GetByPatientIdAsync(dto.PatientId);
-                if (!patientRecords.Any(r => r.MedicalRecordId == dto.ParentRecordId.Value))
-                {
-                    return BadRequest(new { message = "الكشف الأصلى (ParentRecordId) مش تابع للمريض ده." });
-                }
+                TempData["Error"] = "الحجز غير موجود.";
+                return RedirectToAction(nameof(Workspace));
             }
+            dto.PatientId = aptEntity.PatientId;
 
             try
             {
-                var created = await _medicalRecordService.CreateRecordAsync(dto);
-                return CreatedAtAction(nameof(GetByAppointment),
-                    new { appointmentId = created.AppointmentId }, created);
+                var createdRecord = await _medicalRecordService.CreateRecordAsync(dto);
+
+                // Optional Prescription in same visit save
+                if (!string.IsNullOrWhiteSpace(medicationsJson) && medicationsJson.Trim() != "[]")
+                {
+                    await _prescriptionService.CreatePrescriptionAsync(new CreatePrescriptionDto
+                    {
+                        MedicalRecordId = createdRecord.MedicalRecordId,
+                        DoctorId = doctorId,
+                        MedicationsJson = medicationsJson,
+                        Notes = prescriptionNotes
+                    });
+                }
+
+                // Optional Treatment Plan in same visit save
+                if (!string.IsNullOrWhiteSpace(planDescription))
+                {
+                    var start = planStartDate ?? DateOnly.FromDateTime(DateTime.Today);
+                    await _treatmentPlanService.CreatePlanAsync(new CreateTreatmentPlanDto
+                    {
+                        MedicalRecordId = createdRecord.MedicalRecordId,
+                        DoctorId = doctorId,
+                        PlanDescription = planDescription.Trim(),
+                        StartDate = start,
+                        EndDate = planEndDate
+                    });
+                }
+
+                TempData["Success"] = $"تم حفظ السجل الطبي رقم #{createdRecord.MedicalRecordId} والروشتة والخطة العلاجية بنجاح في قاعدة البيانات!";
             }
-            catch (Exception)
+            catch (Exception ex)
             {
-                return StatusCode(StatusCodes.Status500InternalServerError,
-                    new { message = "حدث خطأ غير متوقع أثناء حفظ الكشف." });
-            }
-        }
-
-        #region Helper Methods
-
-        // الأدمن والدكتور ليهم صلاحية على أى مريض، المريض ليه صلاحية على نفسه بس
-        private bool CanAccessPatient(int patientId)
-        {
-            if (User.IsInRole("Admin") || User.IsInRole("Doctor"))
-            {
-                return true;
+                TempData["Error"] = ex.Message;
             }
 
-            return TryGetClaimId("PatientId", out int currentPatientId) && currentPatientId == patientId;
+            return RedirectToAction(nameof(Workspace), new { appointmentId = dto.AppointmentId });
         }
-
-        private bool TryGetClaimId(string claimType, out int id)
-        {
-            return int.TryParse(User.FindFirstValue(claimType), out id);
-        }
-
-        #endregion
     }
 }

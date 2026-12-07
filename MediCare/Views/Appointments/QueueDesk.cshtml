@@ -1,0 +1,132 @@
+﻿@model MediCare.Models.QueuePageViewModel
+@{
+    ViewData["Title"] = "مكتب الاستقبال وإدارة الطابور";
+    var qrUrl = $"{Context.Request.Scheme}://{Context.Request.Host}/Appointments/Queue";
+}
+
+<section class="mc-medora-page-banner text-white py-9">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 flex flex-wrap justify-between items-center gap-4">
+        <div>
+            <span class="px-3 py-1 rounded-full text-xs font-bold bg-[#c8f169]/15 text-[#c8f169]">مكتب الاستقبال وإدارة الطابور الذكي</span>
+            <h1 class="text-2xl sm:text-3xl font-bold text-white mt-2">تسجيل حضور المرضى وإصدار تذاكر الـ QR والنداء اللحظي</h1>
+        </div>
+        <div class="flex flex-wrap items-center gap-2.5">
+            <form asp-controller="Appointments" asp-action="CallNext" method="post" class="inline">
+                @Html.AntiForgeryToken()
+                <button type="submit" class="px-5 py-2.5 rounded-full font-extrabold text-xs text-[#0a2a2e] shadow-md flex items-center gap-1.5 bg-[#c8f169] hover:bg-[#d5f682] transition">
+                    <i data-lucide="megaphone" class="w-4 h-4"></i>
+                    <span>نداء التذكرة التالية</span>
+                </button>
+            </form>
+            <a asp-controller="Appointments" asp-action="Index" class="mc-glass-pill hover:bg-white/15 px-4 py-2.5 rounded-full text-white text-xs font-bold flex items-center gap-1.5 transition">
+                <i data-lucide="calendar" class="w-4 h-4 text-[#c8f169]"></i>
+                <span>تنظيم المواعيد</span>
+            </a>
+            <a asp-controller="Appointments" asp-action="TvDisplay" class="mc-glass-pill hover:bg-white/15 px-4 py-2.5 rounded-full text-white text-xs font-bold flex items-center gap-1.5 transition">
+                <i data-lucide="tv" class="w-4 h-4 text-[#c8f169]"></i>
+                <span>شاشة صالة الانتظار</span>
+            </a>
+        </div>
+    </div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Pending Check-In + Clinic QR Code (5 Cols) -->
+        <div class="lg:col-span-5 space-y-6">
+            <!-- Clinic QR Card for Receptionist -->
+            <div class="bg-white rounded-2xl p-6 border border-[#dceae8] space-y-4">
+                <div class="flex justify-between items-center">
+                    <h2 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                        <i data-lucide="qr-code" class="w-5 h-5 text-[#145d5e]"></i>
+                        <span>رمز QR لصالة الاستقبال</span>
+                    </h2>
+                    <button type="button" onclick="window.print()" class="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold flex items-center gap-1">
+                        <i data-lucide="printer" class="w-3.5 h-3.5"></i>
+                        <span>طباعة الرمز</span>
+                    </button>
+                </div>
+                <div class="p-4 rounded-2xl bg-[#f4f8f7] border border-[#dceae8] flex items-center gap-4">
+                    <div class="p-2.5 bg-white rounded-xl border border-[#dceae8] shadow-sm shrink-0" data-qr-value="@qrUrl" data-qr-size="112"></div>
+                    <div class="space-y-1 text-xs">
+                        <div class="font-extrabold text-slate-900">رمز المتابعة المباشرة لليوم</div>
+                        <p class="text-slate-500 leading-relaxed">يعرض للمرضى في الاستقبال لمسحه بهواتفهم ومتابعة رقم التذكرة وموعد الدخول.</p>
+                        <div class="text-[11px] font-bold text-[#0f4d52] pt-1">التاريخ: @ArabicHelper.TranslateDay(DateTime.Today.DayOfWeek.ToString()) @DateTime.Today.ToString("yyyy-MM-dd")</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Pending Check-In Today -->
+            <div class="bg-white rounded-2xl p-6 border border-[#dceae8] space-y-4">
+                <h2 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                    <i data-lucide="clock" class="w-5 h-5 text-[#145d5e]"></i>
+                    <span>حجوزات اليوم بانتظار تسجيل الحضور (@Model.TodayPendingCheckIn.Count)</span>
+                </h2>
+                @if (!Model.TodayPendingCheckIn.Any())
+                {
+                    <p class="text-xs text-slate-500">لا توجد حجوزات مجدولة لليوم بانتظار تسجيل الحضور.</p>
+                }
+                else
+                {
+                    <div class="space-y-3">
+                        @foreach (var apt in Model.TodayPendingCheckIn)
+                        {
+                            <div class="p-4 rounded-xl bg-[#f4f8f7] border border-[#dceae8] flex justify-between items-center gap-3">
+                                <div>
+                                    <div class="text-xs font-extrabold text-slate-900">@apt.PatientName</div>
+                                    <div class="text-[11px] text-slate-500 mt-0.5">@apt.DoctorName • @apt.StartTime.ToString("hh:mm tt")</div>
+                                </div>
+                                <form asp-controller="Appointments" asp-action="CheckIn" method="post">
+                                    @Html.AntiForgeryToken()
+                                    <input type="hidden" name="id" value="@apt.AppointmentId" />
+                                    <input type="hidden" name="returnAction" value="QueueDesk" />
+                                    <button type="submit" class="px-3.5 py-2 rounded-xl bg-[#0d3236] hover:bg-[#145d5e] text-[#c8f169] text-xs font-bold">إصدار تذكرة</button>
+                                </form>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+
+        <!-- Active Queue Tickets (7 Cols) -->
+        <div class="lg:col-span-7 bg-white rounded-2xl p-6 border border-[#dceae8] space-y-4">
+            <h2 class="text-base font-extrabold text-slate-900">التذاكر النشطة اليوم (@Model.TodayTickets.Count)</h2>
+            @if (!Model.TodayTickets.Any())
+            {
+                <p class="text-xs text-slate-500">لا توجد تذاكر في الطابور حالياً. قم بتسجيل حضور أحد حجوزات اليوم من القائمة المجاورة.</p>
+            }
+            else
+            {
+                <div class="space-y-3">
+                    @foreach (var item in Model.TodayTickets)
+                    {
+                        var codeCls = item.Status == "Serving" ? "bg-[#0d3236] text-[#c8f169]" : item.Status == "Called" ? "bg-[#145d5e] text-white" : "bg-[#2c4a4e] text-white";
+                        <div class="p-4 rounded-xl bg-[#f4f8f7] border border-[#dceae8] flex flex-wrap justify-between items-center gap-3">
+                            <div class="flex items-center gap-3.5">
+                                <span class="px-3.5 py-2 rounded-xl font-extrabold text-base @codeCls">@item.TicketCode</span>
+                                <div>
+                                    <div class="text-xs font-extrabold text-slate-900">@item.DoctorName (@item.SpecializationName)</div>
+                                    <div class="text-[11px] text-slate-500 mt-0.5">الحالة: <strong>@ArabicHelper.TranslateQueueStatus(item.Status)</strong> • وقت الوصول: @item.CheckInTime.ToString("hh:mm tt")</div>
+                                </div>
+                            </div>
+
+                            <div class="flex flex-wrap gap-1.5">
+                                @foreach (var act in new[] { ("Called", "نداء", "bg-[#145d5e] hover:bg-[#0d3236] text-white"), ("Serving", "بدء الكشف", "bg-[#c8f169] hover:bg-[#d5f682] text-[#0a2a2e]"), ("Completed", "إنهاء", "bg-[#e6f4f2] text-[#0c292d]"), ("Skipped", "تخطي", "bg-amber-100 text-amber-900") })
+                                {
+                                    <form asp-controller="Appointments" asp-action="UpdateQueueStatus" method="post" class="inline">
+                                        @Html.AntiForgeryToken()
+                                        <input type="hidden" name="ticketId" value="@item.TicketId" />
+                                        <input type="hidden" name="status" value="@act.Item1" />
+                                        <button type="submit" class="px-3 py-1.5 rounded-lg text-xs font-bold @act.Item3">@act.Item2</button>
+                                    </form>
+                                }
+                            </div>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+</div>

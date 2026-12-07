@@ -1,96 +1,133 @@
 using System.Security.Claims;
-using MediCare.BLL.DTOs;
 using MediCare.BLL.Services.Interfaces;
+using MediCare.DAL.Data;
+using MediCare.Models;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace MediCare.Controllers
 {
-    [ApiController]
-    [Route("api/[controller]")]
     [Authorize]
-    public class PatientsController : ControllerBase
+    public class PatientsController : Controller
     {
         private readonly IPatientService _patientService;
         private readonly IAppointmentService _appointmentService;
+        private readonly IMedicalRecordService _medicalRecordService;
+        private readonly IPrescriptionService _prescriptionService;
+        private readonly ApplicationDbContext _db;
 
-        public PatientsController(IPatientService patientService, IAppointmentService appointmentService)
+        public PatientsController(
+            IPatientService patientService,
+            IAppointmentService appointmentService,
+            IMedicalRecordService medicalRecordService,
+            IPrescriptionService prescriptionService,
+            ApplicationDbContext db)
         {
             _patientService = patientService;
             _appointmentService = appointmentService;
+            _medicalRecordService = medicalRecordService;
+            _prescriptionService = prescriptionService;
+            _db = db;
         }
 
-        /// <summary>
-        /// عرض كل المرضى المسجلين (للأدمن والدكاترة فقط)
-        /// </summary>
         [Authorize(Roles = "Admin,Doctor")]
         [HttpGet]
-        public async Task<IActionResult> GetAll()
+        public async Task<IActionResult> Index()
         {
-            var patients = await _patientService.GetAllAsync();
-            return Ok(patients);
+            var patients = (await _patientService.GetAllAsync()).ToList();
+            return View(patients);
         }
 
-        /// <summary>
-        /// عرض بيانات مريض واحد (الأدمن والدكتور يشوفوا أي مريض، المريض يشوف نفسه بس)
-        /// </summary>
-        [HttpGet("{id:int}")]
-        public async Task<IActionResult> GetById(int id)
+        [HttpGet]
+        public async Task<IActionResult> Profile(int? id)
         {
-            if (!CanAccessPatient(id))
+            var currentUserId = int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var uid) ? uid : 0;
+            var currentUser = await _db.ApplicationUsers.AsNoTracking().FirstOrDefaultAsync(u => u.UserId == currentUserId);
+            if (currentUser == null) return RedirectToAction("Login", "Account");
+
+            var vm = new PatientProfileViewModel
             {
-                return Forbid();
+                UserId = currentUser.UserId,
+                FullName = currentUser.FullName,
+                Phone = currentUser.Phone ?? "",
+                Role = currentUser.Role
+            };
+
+            int? targetPatientId = null;
+            if (User.IsInRole("Patient"))
+            {
+                if (int.TryParse(User.FindFirstValue("PatientId"), out var pid)) targetPatientId = pid;
+            }
+            else if (id.HasValue && (User.IsInRole("Admin") || User.IsInRole("Doctor")))
+            {
+                targetPatientId = id.Value;
             }
 
-            var patient = await _patientService.GetByIdAsync(id);
-            if (patient == null)
+            if (targetPatientId.HasValue)
             {
-                return NotFound(new { message = "المريض ده مش موجود." });
+                vm.Patient = await _patientService.GetByIdAsync(targetPatientId.Value);
+                if (vm.Patient != null)
+                {
+                    vm.FullName = vm.Patient.FullName;
+                    vm.Phone = vm.Patient.Phone ?? "";
+                    vm.Appointments = (await _appointmentService.GetByPatientIdAsync(targetPatientId.Value)).ToList();
+                    vm.Records = (await _medicalRecordService.GetByPatientIdAsync(targetPatientId.Value)).ToList();
+                    vm.Prescriptions = (await _prescriptionService.GetByPatientIdAsync(targetPatientId.Value)).ToList();
+                }
             }
 
-            return Ok(patient);
+            return View(vm);
         }
 
-        /// <summary>
-        /// ملف المريض كامل: بياناته + كل حجوزاته (الأدمن والدكتور يشوفوا أي ملف، المريض يشوف ملفه بس)
-        /// </summary>
-        [HttpGet("{id:int}/file")]
-        public async Task<IActionResult> GetFile(int id)
+        // تعديل بياناتي الشخصية (للمريض ولأي مستخدم مسجل)
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> UpdateProfile(
+            string fullName,
+            string? phone,
+            DateOnly? dateOfBirth,
+            string? gender,
+            string? address,
+            string? emergencyContact)
         {
-            if (!CanAccessPatient(id))
+            if (string.IsNullOrWhiteSpace(fullName))
             {
-                return Forbid();
+                TempData["Error"] = "الاسم الكامل مطلوب ولا يمكن تركه فارغاً.";
+                return RedirectToAction(nameof(Profile));
             }
 
-            var patient = await _patientService.GetByIdAsync(id);
-            if (patient == null)
+            var currentUserId = int.TryParse(User.FindFirstValue(ClaimTypes.NameIdentifier), out var uid) ? uid : 0;
+            var user = await _db.ApplicationUsers.Include(u => u.Patient).FirstOrDefaultAsync(u => u.UserId == currentUserId);
+            if (user == null)
             {
-                return NotFound(new { message = "المريض ده مش موجود." });
+                TempData["Error"] = "لم يتم العثور على الحساب.";
+                return RedirectToAction(nameof(Profile));
             }
 
-            var appointments = await _appointmentService.GetByPatientIdAsync(id);
-
-            return Ok(new
+            try
             {
-                patient,
-                appointments
-            });
+                user.FullName = fullName.Trim();
+                user.Phone = phone?.Trim();
+
+                if (user.Patient != null)
+                {
+                    if (dateOfBirth.HasValue && dateOfBirth.Value < DateOnly.FromDateTime(DateTime.Today))
+                        user.Patient.DateOfBirth = dateOfBirth.Value;
+                    user.Patient.Gender = gender;
+                    user.Patient.Address = address?.Trim();
+                    user.Patient.EmergencyContact = emergencyContact?.Trim();
+                }
+
+                await _db.SaveChangesAsync();
+                TempData["Success"] = "تم تحديث بياناتك الشخصية بنجاح!";
+            }
+            catch (Exception)
+            {
+                TempData["Error"] = "تعذر حفظ التعديلات، تأكد من صحة البيانات المدخلة.";
+            }
+
+            return RedirectToAction(nameof(Profile));
         }
-
-        #region Helper Methods
-
-        // الأدمن والدكتور ليهم صلاحية على أي مريض، المريض ليه صلاحية على نفسه بس
-        private bool CanAccessPatient(int patientId)
-        {
-            if (User.IsInRole("Admin") || User.IsInRole("Doctor"))
-            {
-                return true;
-            }
-
-            var patientIdClaim = User.FindFirstValue("PatientId");
-            return int.TryParse(patientIdClaim, out int currentPatientId) && currentPatientId == patientId;
-        }
-
-        #endregion
     }
 }

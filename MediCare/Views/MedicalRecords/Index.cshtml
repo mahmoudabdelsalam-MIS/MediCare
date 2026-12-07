@@ -1,0 +1,106 @@
+﻿@model MediCare.Models.MedicalRecordsPageViewModel
+@{
+    ViewData["Title"] = "السجلات الطبية";
+}
+
+<section class="mc-medora-page-banner text-white py-9 print:hidden">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 flex flex-wrap justify-between items-center gap-4">
+        <div>
+            <span class="px-3 py-1 rounded-full text-xs font-bold bg-[#c8f169]/15 text-[#c8f169]">التاريخ المرضي والكشوفات</span>
+            <h1 class="text-2xl sm:text-3xl font-bold text-white mt-2">السجل الطبي والتشخيصات المعتمدة</h1>
+        </div>
+        <div class="flex items-center gap-3 text-[#0c292d]">
+            @if (Model.Patients.Any())
+            {
+                <form asp-controller="MedicalRecords" asp-action="Index" method="get" class="flex items-center gap-2">
+                    <select name="patientId" onchange="this.form.submit()" class="p-2.5 rounded-xl bg-white border border-[#dceae8] text-xs font-bold">
+                        @foreach (var p in Model.Patients)
+                        {
+                            <option value="@p.PatientId" selected="@(Model.SelectedPatientId == p.PatientId)">@p.FullName</option>
+                        }
+                    </select>
+                </form>
+            }
+            <button type="button" onclick="window.print()" class="px-5 py-2.5 rounded-full font-extrabold text-xs text-[#0a2a2e] bg-[#c8f169] hover:bg-[#d5f682] flex items-center gap-1.5 shadow-md transition">
+                <i data-lucide="printer" class="w-4 h-4"></i>
+                <span>طباعة السجل</span>
+            </button>
+        </div>
+    </div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+
+    @if (!Model.Records.Any())
+    {
+        <div class="bg-white rounded-2xl p-12 border border-[#dceae8] text-center space-y-2">
+            <div class="text-base font-extrabold text-slate-700">لا توجد كشوفات طبية مسجلة حتى الآن</div>
+            <p class="text-xs text-slate-500">بعد قيام الطبيب بتوثيق الكشف من عيادة الطبيب سيظهر هنا تلقائياً.</p>
+        </div>
+    }
+    else
+    {
+        <div class="space-y-6">
+            @foreach (var rec in Model.Records)
+            {
+                var rPresc = Model.PrescriptionsByRecord.TryGetValue(rec.MedicalRecordId, out var ps) ? ps : new List<MediCare.BLL.DTOs.PrescriptionDto>();
+                var rPlans = Model.PlansByRecord.TryGetValue(rec.MedicalRecordId, out var pls) ? pls : new List<MediCare.BLL.DTOs.TreatmentPlanDto>();
+
+                <div class="bg-white rounded-2xl p-6 border border-[#dceae8] space-y-4 shadow-sm">
+                    <div class="flex flex-wrap justify-between items-start gap-3 pb-4 border-b border-slate-100">
+                        <div>
+                            <span class="text-xs font-bold text-slate-400">سجل طبي #@rec.MedicalRecordId • حجز #@rec.AppointmentId</span>
+                            <h2 class="text-lg font-extrabold text-slate-900 mt-0.5">المريض: @rec.PatientName</h2>
+                            <div class="text-xs text-slate-500 font-semibold mt-0.5">تاريخ التسجيل: @rec.RecordedAt.ToString("yyyy-MM-dd hh:mm tt")</div>
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            @if (!string.IsNullOrEmpty(rec.BloodType))
+                            {
+                                <span class="px-3 py-1 rounded-full text-xs font-bold bg-rose-50 text-rose-800 border border-rose-200">فصيلة الدم: @rec.BloodType</span>
+                            }
+                            @if (!string.IsNullOrEmpty(rec.Allergies))
+                            {
+                                <span class="px-3 py-1 rounded-full text-xs font-bold bg-amber-50 text-amber-800 border border-amber-200">حساسية: @rec.Allergies</span>
+                            }
+                        </div>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                        <div class="p-4 rounded-xl bg-[#f4f8f7] border border-[#dceae8] space-y-1">
+                            <div class="text-xs font-extrabold text-slate-900">الأعراض</div>
+                            <p class="text-xs text-slate-600 leading-relaxed">@(rec.Symptoms ?? "لم تُسجل أعراض")</p>
+                        </div>
+                        <div class="p-4 rounded-xl bg-[#f0f9f8] border border-[#cde5e2] space-y-1">
+                            <div class="text-xs font-extrabold text-[#0a2a2e]">التشخيص الطبي</div>
+                            <p class="text-xs text-slate-800 font-bold leading-relaxed">@(rec.Diagnosis ?? "لم يُسجل تشخيص")</p>
+                        </div>
+                        <div class="p-4 rounded-xl bg-[#f4f8f7] border border-[#dceae8] space-y-1">
+                            <div class="text-xs font-extrabold text-slate-900">ملاحظات الطبيب</div>
+                            <p class="text-xs text-slate-600 leading-relaxed">@(rec.Notes ?? "لا توجد ملاحظات إضافية")</p>
+                        </div>
+                    </div>
+
+                    @if (rPresc.Any() || rPlans.Any())
+                    {
+                        <div class="pt-3 border-t border-slate-100 flex flex-wrap gap-3 text-xs font-bold">
+                            @if (rPresc.Any())
+                            {
+                                <a asp-controller="Prescriptions" asp-action="Index" asp-route-patientId="@rec.PatientId" class="px-3.5 py-2 rounded-xl bg-[#e6f4f2] text-[#0c3d41] border border-[#cbe3df] flex items-center gap-1.5">
+                                    <i data-lucide="pill" class="w-3.5 h-3.5"></i>
+                                    <span>عرض الروشتات المرتبطة (@rPresc.Count)</span>
+                                </a>
+                            }
+                            @if (rPlans.Any())
+                            {
+                                <a asp-controller="TreatmentPlans" asp-action="Index" asp-route-patientId="@rec.PatientId" class="px-3.5 py-2 rounded-xl bg-slate-100 text-slate-800 border border-[#dceae8] flex items-center gap-1.5">
+                                    <i data-lucide="clipboard-list" class="w-3.5 h-3.5"></i>
+                                    <span>عرض الخطط العلاجية المرتبطة (@rPlans.Count)</span>
+                                </a>
+                            }
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    }
+</div>

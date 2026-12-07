@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
 namespace MediCare.BLL.DTOs
 {
@@ -29,7 +29,7 @@ namespace MediCare.BLL.DTOs
         [Required]
         public TimeOnly EndTime { get; set; }
 
-        [Required]
+        [Required, Range(5, 240, ErrorMessage = "مدة الكشف لازم تكون بين 5 و 240 دقيقة.")]
         public int SlotDurationMinutes { get; set; }
     }
 }

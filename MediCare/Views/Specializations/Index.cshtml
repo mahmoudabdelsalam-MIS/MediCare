@@ -1,0 +1,557 @@
+﻿@model MediCare.Models.AdminDashboardViewModel
+@{
+    ViewData["Title"] = "لوحة إدارة النظام";
+    var content = Model.SiteContent;
+    var iconChoices = new[]
+    {
+        ("building-2", "مبنى عيادة"),
+        ("heart-pulse", "قلب ونبض"),
+        ("stethoscope", "سماعة طبية"),
+        ("bone", "عظام ومفاصل"),
+        ("activity", "تحاليل ومختبر"),
+        ("baby", "أطفال"),
+        ("sparkles", "جلدية وتجميل"),
+        ("shield-check", "اعتماد طبي")
+    };
+}
+
+<!-- Medora Dark Emerald Admin Header -->
+<section class="mc-medora-page-banner text-white py-9">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 flex flex-wrap justify-between items-center gap-4">
+        <div>
+            <span class="px-3 py-1 rounded-full text-xs font-bold bg-[#c8f169]/15 text-[#c8f169]">لوحة مدير النظام</span>
+            <h1 class="text-2xl sm:text-3xl font-bold text-white mt-2">إدارة الأطباء، موظفي الاستقبال، الإشعارات، ومحتوى المنصة</h1>
+            <p class="text-xs text-white/75 mt-1">إضافة الأطباء تتم حصرياً من هنا، كما يمكنك إرسال إشعارات فورية وتعديل محتوى الصفحة الرئيسية.</p>
+        </div>
+        <div class="flex flex-wrap gap-2">
+            <a asp-controller="Appointments" asp-action="QueueDesk" class="px-5 py-2.5 rounded-full bg-[#c8f169] hover:bg-[#d5f682] text-[#0a2a2e] text-xs font-extrabold flex items-center gap-1.5 shadow-md transition">
+                <i data-lucide="ticket" class="w-4 h-4"></i>
+                <span>مكتب الطابور والـ QR</span>
+            </a>
+            <a asp-controller="WorkingHours" asp-action="Index" class="mc-glass-pill hover:bg-white/15 px-4 py-2.5 rounded-full text-white text-xs font-bold flex items-center gap-1.5 transition">
+                <i data-lucide="clock" class="w-4 h-4 text-[#c8f169]"></i>
+                <span>مواعيد عمل الأطباء</span>
+            </a>
+        </div>
+    </div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+
+    <!-- 4 KPI Cards -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+        <div class="bg-white p-5 rounded-2xl border border-[#dceae8]">
+            <div class="text-xs font-bold text-slate-500">إجمالي الحجوزات</div>
+            <div class="text-3xl font-extrabold text-slate-900 mt-1">@Model.Appointments.Count</div>
+        </div>
+        <div class="bg-white p-5 rounded-2xl border border-[#dceae8]">
+            <div class="text-xs font-bold text-slate-500">الأطباء المسجلون</div>
+            <div class="text-3xl font-extrabold text-[#145d5e] mt-1">@Model.Doctors.Count</div>
+            <div class="text-[11px] font-bold text-emerald-600 mt-1">@Model.Doctors.Count(d => d.IsActive) نشط حالياً</div>
+        </div>
+        <div class="bg-white p-5 rounded-2xl border border-[#dceae8]">
+            <div class="text-xs font-bold text-slate-500">المرضى المسجلون</div>
+            <div class="text-3xl font-extrabold text-slate-900 mt-1">@Model.Patients.Count</div>
+        </div>
+        <div class="bg-white p-5 rounded-2xl border border-[#dceae8]">
+            <div class="text-xs font-bold text-slate-500">الإشعارات والشركاء</div>
+            <div class="text-3xl font-extrabold text-slate-900 mt-1">@content.Notifications.Count / @content.Partners.Count</div>
+            <div class="text-[11px] font-bold text-slate-500 mt-1">@content.Faqs.Count سؤال • @content.Testimonials.Count تقييم</div>
+        </div>
+    </div>
+
+    <!-- Section Filter Bar -->
+    <div class="flex flex-wrap gap-2 bg-white p-3 rounded-2xl border border-[#dceae8]">
+        <button type="button" data-admin-filter="all" class="admin-tab-btn px-4 py-2 rounded-full text-xs font-extrabold bg-[#0d3236] text-[#c8f169] shadow-sm transition">عرض الكل</button>
+        <button type="button" data-admin-filter="doctors" class="admin-tab-btn px-4 py-2 rounded-full text-xs font-bold bg-[#f4f8f7] text-[#0c292d] hover:bg-[#e6f4f2] transition">الأطباء والتخصصات</button>
+        <button type="button" data-admin-filter="reception" class="admin-tab-btn px-4 py-2 rounded-full text-xs font-bold bg-[#f4f8f7] text-[#0c292d] hover:bg-[#e6f4f2] transition">موظفو الاستقبال</button>
+        <button type="button" data-admin-filter="notifications" class="admin-tab-btn px-4 py-2 rounded-full text-xs font-bold bg-[#f4f8f7] text-[#0c292d] hover:bg-[#e6f4f2] transition">إرسال الإشعارات</button>
+        <button type="button" data-admin-filter="partners" class="admin-tab-btn px-4 py-2 rounded-full text-xs font-bold bg-[#f4f8f7] text-[#0c292d] hover:bg-[#e6f4f2] transition">شركاؤنا</button>
+        <button type="button" data-admin-filter="content" class="admin-tab-btn px-4 py-2 rounded-full text-xs font-bold bg-[#f4f8f7] text-[#0c292d] hover:bg-[#e6f4f2] transition">الأسئلة الشائعة وآراء المرضى</button>
+    </div>
+
+    <!-- SECTION 1: Doctors & Specializations -->
+    <div data-admin-section="doctors" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <!-- Manage Doctors + Add New Doctor (7 Cols) -->
+        <div class="lg:col-span-7 space-y-6">
+            <div class="bg-white rounded-2xl p-6 border border-[#dceae8] space-y-4">
+                <h2 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                    <i data-lucide="user-check" class="w-5 h-5 text-[#145d5e]"></i>
+                    <span>إدارة الأطباء وتفعيل / إيقاف الحسابات</span>
+                </h2>
+                <div class="space-y-3">
+                    @foreach (var doc in Model.Doctors)
+                    {
+                        <div class="p-4 rounded-xl bg-[#f4f8f7] border border-[#dceae8] flex flex-wrap justify-between items-center gap-3">
+                            <div>
+                                <div class="text-sm font-extrabold text-slate-900">@doc.FullName — <span class="text-[#0f4d52]">@doc.SpecializationName</span></div>
+                                <div class="text-xs text-slate-500 mt-0.5">خبرة @doc.YearsOfExperience سنوات • الكشف: @doc.ConsultationFee ج.م • هاتف: @(string.IsNullOrWhiteSpace(doc.Phone) ? "-" : doc.Phone)</div>
+                            </div>
+                            <form asp-controller="Doctors" asp-action="ToggleStatus" method="post">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@doc.DoctorId" />
+                                <button type="submit" class="px-3.5 py-2 rounded-xl text-xs font-bold @(doc.IsActive ? "bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100" : "bg-emerald-600 text-white hover:bg-emerald-700")">
+                                    @(doc.IsActive ? "إيقاف مؤقت" : "تفعيل الحساب")
+                                </button>
+                            </form>
+                        </div>
+                    }
+                </div>
+            </div>
+
+            <!-- Add New Doctor Form (Admin Only, Explicit Labeled Fields & Limits) -->
+            <form asp-controller="Doctors" asp-action="Create" method="post" class="bg-white rounded-2xl p-6 border border-[#dceae8] space-y-4">
+                @Html.AntiForgeryToken()
+                <div>
+                    <h2 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                        <i data-lucide="stethoscope" class="w-5 h-5 text-[#145d5e]"></i>
+                        <span>إضافة طبيب جديد للعيادة</span>
+                    </h2>
+                    <p class="text-[11px] text-slate-500 mt-1">الحد الأقصى لسعر الكشف 1000 ج.م، وسنوات الخبرة بين 0 و 60 سنة.</p>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3.5 text-xs">
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">الاسم الكامل للطبيب</label>
+                        <input name="FullName" required maxlength="100" placeholder="مثال: د. كريم عادل" class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] font-bold" />
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">البريد الإلكتروني (لتسجيل الدخول)</label>
+                        <input name="Email" type="email" required maxlength="120" placeholder="doctor@medicare.com" class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] font-bold" />
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">كلمة المرور (6 أحرف فأكثر)</label>
+                        <input name="Password" type="password" required minlength="6" maxlength="64" placeholder="••••••••" class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] font-bold" />
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">رقم الهاتف</label>
+                        <input name="Phone" type="tel" required maxlength="15" pattern="[0-9+\-\s]{7,15}" placeholder="01012345678" class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] font-bold" />
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">التخصص الطبي</label>
+                        <select name="SpecializationId" required class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] font-bold">
+                            @foreach (var sp in Model.Specializations)
+                            {
+                                <option value="@sp.SpecializationId">@sp.Name</option>
+                            }
+                        </select>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">سعر الكشف (50-1000)</label>
+                            <input name="ConsultationFee" type="number" min="50" max="1000" step="10" value="300" required class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] font-bold" />
+                        </div>
+                        <div>
+                            <label class="block font-bold text-slate-700 mb-1">سنوات الخبرة (0-60)</label>
+                            <input name="YearsOfExperience" type="number" min="0" max="60" value="5" required class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] font-bold" />
+                        </div>
+                    </div>
+                </div>
+                <button type="submit" class="px-6 py-2.5 rounded-xl bg-[#0d3236] hover:bg-[#145d5e] text-[#c8f169] text-xs font-extrabold shadow-sm">إضافة الطبيب</button>
+            </form>
+        </div>
+
+        <!-- Manage Specializations (5 Cols) -->
+        <div class="lg:col-span-5 space-y-6">
+            <div class="bg-white rounded-2xl p-6 border border-[#dceae8] space-y-4">
+                <h2 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                    <i data-lucide="bar-chart-3" class="w-5 h-5 text-[#145d5e]"></i>
+                    <span>إدارة التخصصات الطبية (@Model.Specializations.Count)</span>
+                </h2>
+
+                <form asp-controller="Specializations" asp-action="Create" method="post" class="space-y-2.5 p-4 rounded-xl bg-[#f4f8f7] border border-[#dceae8]">
+                    @Html.AntiForgeryToken()
+                    <input name="Name" required maxlength="80" placeholder="اسم التخصص الجديد بالعربية" class="w-full p-2.5 rounded-lg bg-white border border-[#dceae8] text-xs font-bold" />
+                    <input name="Description" maxlength="200" placeholder="وصف مختصر للتخصص" class="w-full p-2.5 rounded-lg bg-white border border-[#dceae8] text-xs" />
+                    <button type="submit" class="w-full py-2 rounded-xl bg-[#0d3236] hover:bg-[#145d5e] text-[#c8f169] text-xs font-bold">+ إضافة تخصص جديد</button>
+                </form>
+
+                <div class="space-y-2.5">
+                    @foreach (var sp in Model.Specializations)
+                    {
+                        <div class="p-3.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] flex justify-between items-center gap-2">
+                            <div>
+                                <div class="text-xs font-extrabold text-slate-900">@sp.Name <span class="text-[#145d5e]">(@sp.DoctorsCount أطباء)</span></div>
+                                <div class="text-[11px] text-slate-500">@sp.Description</div>
+                            </div>
+                            <form asp-controller="Specializations" asp-action="Delete" method="post">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@sp.SpecializationId" />
+                                <button type="submit" class="p-2 rounded-lg text-rose-600 hover:bg-rose-50" title="حذف التخصص">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </form>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- SECTION 2: Add Receptionist -->
+    <div data-admin-section="reception" class="bg-white rounded-2xl p-6 border border-[#dceae8] space-y-4">
+        <div class="flex flex-wrap justify-between items-center gap-2">
+            <div>
+                <h2 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                    <i data-lucide="qr-code" class="w-5 h-5 text-[#145d5e]"></i>
+                    <span>إضافة حساب موظف استقبال جديد</span>
+                </h2>
+                <p class="text-xs text-slate-500 mt-0.5">موظف الاستقبال يمتلك صلاحيات إدارة صفحة الـ QR والطابور وتنظيم المواعيد فقط دون الاطلاع على السجلات الطبية.</p>
+            </div>
+        </div>
+
+        <form asp-controller="Specializations" asp-action="CreateReceptionist" method="post" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 text-xs items-end">
+            @Html.AntiForgeryToken()
+            <div>
+                <label class="block font-bold text-slate-700 mb-1">اسم الموظف</label>
+                <input name="fullName" required maxlength="100" placeholder="مثال: أ. مروة محمود" class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] font-bold" />
+            </div>
+            <div>
+                <label class="block font-bold text-slate-700 mb-1">البريد الإلكتروني</label>
+                <input name="email" type="email" required maxlength="120" placeholder="reception2@medicare.com" class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] font-bold" />
+            </div>
+            <div>
+                <label class="block font-bold text-slate-700 mb-1">كلمة المرور</label>
+                <input name="password" type="password" required minlength="6" maxlength="64" placeholder="••••••••" class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] font-bold" />
+            </div>
+            <div>
+                <label class="block font-bold text-slate-700 mb-1">رقم الهاتف</label>
+                <input name="phone" type="tel" maxlength="15" placeholder="01012345678" class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] font-bold" />
+            </div>
+            <button type="submit" class="py-2.5 px-5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-extrabold">إنشاء حساب استقبال</button>
+        </form>
+    </div>
+
+    <!-- SECTION 3: Send & Manage Notifications -->
+    <div data-admin-section="notifications" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <form asp-controller="Specializations" asp-action="SendNotification" method="post" class="lg:col-span-5 bg-white rounded-2xl p-6 border border-[#dceae8] space-y-4 h-fit">
+            @Html.AntiForgeryToken()
+            <h2 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                <i data-lucide="bell-ring" class="w-5 h-5 text-[#145d5e]"></i>
+                <span>إرسال إشعار جديد للأطباء والمرضى</span>
+            </h2>
+            <div class="space-y-3 text-xs">
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">الفئة المستهدفة</label>
+                    <select name="targetRole" class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] font-bold">
+                        <option value="All">الجميع (المرضى والأطباء والاستقبال)</option>
+                        <option value="Patient">المرضى فقط</option>
+                        <option value="Doctor">الأطباء فقط</option>
+                        <option value="Receptionist">موظفو الاستقبال فقط</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">عنوان الإشعار</label>
+                    <input name="title" required maxlength="100" placeholder="مثال: مواعيد العيادات في الإجازات" class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] font-bold" />
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">نص الرسالة</label>
+                    <textarea name="message" required rows="3" maxlength="350" placeholder="اكتب تفاصيل الإشعار هنا..." class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] font-semibold"></textarea>
+                </div>
+            </div>
+            <button type="submit" class="w-full py-2.5 rounded-xl bg-[#0d3236] hover:bg-[#145d5e] text-[#c8f169] text-xs font-extrabold flex items-center justify-center gap-1.5">
+                <i data-lucide="bell" class="w-4 h-4"></i>
+                <span>إرسال الإشعار الآن</span>
+            </button>
+        </form>
+
+        <div class="lg:col-span-7 bg-white rounded-2xl p-6 border border-[#dceae8] space-y-4">
+            <h2 class="text-base font-extrabold text-slate-900">الإشعارات المرسلة النشطة (@content.Notifications.Count)</h2>
+            @if (!content.Notifications.Any())
+            {
+                <p class="text-xs text-slate-500">لا توجد إشعارات مرسلة حالياً.</p>
+            }
+            else
+            {
+                <div class="space-y-2.5 max-h-80 overflow-y-auto">
+                    @foreach (var n in content.Notifications)
+                    {
+                        var targetLabel = n.TargetRole switch
+                        {
+                            "Patient" => "المرضى",
+                            "Doctor" => "الأطباء",
+                            "Receptionist" => "الاستقبال",
+                            _ => "الجميع"
+                        };
+                        <div class="p-3.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] flex justify-between items-start gap-3">
+                            <div>
+                                <div class="flex items-center gap-2">
+                                    <span class="px-2 py-0.5 rounded-md bg-[#e6f4f2] text-[#0c3d41] border border-[#cbe3df] text-[10px] font-extrabold">@targetLabel</span>
+                                    <span class="text-xs font-extrabold text-slate-900">@n.Title</span>
+                                </div>
+                                <p class="text-xs text-slate-600 mt-1">@n.Message</p>
+                                <div class="text-[10px] text-slate-400 mt-1">@n.CreatedAt.ToString("yyyy-MM-dd hh:mm tt")</div>
+                            </div>
+                            <form asp-controller="Specializations" asp-action="DeleteNotification" method="post">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@n.Id" />
+                                <button type="submit" class="p-2 rounded-lg text-rose-600 hover:bg-rose-50" title="حذف الإشعار">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </form>
+                        </div>
+                    }
+                </div>
+            }
+        </div>
+    </div>
+
+    <!-- SECTION 4: Manage Partners (شركاؤنا) -->
+    <div data-admin-section="partners" class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <form id="partnerForm" asp-controller="Specializations" asp-action="SavePartner" method="post" class="lg:col-span-5 bg-white rounded-2xl p-6 border border-[#dceae8] space-y-4 h-fit">
+            @Html.AntiForgeryToken()
+            <input type="hidden" name="id" id="partnerId" value="" />
+            <div class="flex justify-between items-center">
+                <h2 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                    <i data-lucide="building-2" class="w-5 h-5 text-[#145d5e]"></i>
+                    <span id="partnerFormTitle">إضافة / تعديل شريك طبي (شركاؤنا)</span>
+                </h2>
+                <button type="button" onclick="resetPartnerForm()" class="text-[11px] font-bold text-slate-500 hover:text-slate-800">تفريغ</button>
+            </div>
+            <div class="space-y-3 text-xs">
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">اسم العيادة أو المركز الشريك</label>
+                    <input name="name" id="partnerName" required maxlength="100" placeholder="مثال: مركز النخبة الطبي" class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] font-bold" />
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">الوصف المختصر / الوسم</label>
+                    <input name="tag" id="partnerTag" required maxlength="80" placeholder="مثال: شريك طبي معتمد" class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] font-bold" />
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">الأيقونة</label>
+                    <select name="icon" id="partnerIcon" class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] font-bold">
+                        @foreach (var ic in iconChoices)
+                        {
+                            <option value="@ic.Item1">@ic.Item2</option>
+                        }
+                    </select>
+                </div>
+            </div>
+            <button type="submit" class="w-full py-2.5 rounded-xl bg-[#0d3236] hover:bg-[#145d5e] text-[#c8f169] text-xs font-extrabold">حفظ الشريك</button>
+        </form>
+
+        <div class="lg:col-span-7 bg-white rounded-2xl p-6 border border-[#dceae8] space-y-4">
+            <h2 class="text-base font-extrabold text-slate-900">العيادات الشريكة المعروضة في الصفحة الرئيسية (@content.Partners.Count)</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                @foreach (var partner in content.Partners)
+                {
+                    <div class="p-3.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] flex justify-between items-center gap-2">
+                        <div class="flex items-center gap-2.5 min-w-0">
+                            <div class="w-9 h-9 rounded-lg bg-[#e6f4f2] text-[#0f4d52] border border-[#cbe3df] flex items-center justify-center shrink-0">
+                                <i data-lucide="@partner.Icon" class="w-4 h-4"></i>
+                            </div>
+                            <div class="min-w-0">
+                                <div class="text-xs font-extrabold text-slate-900 truncate">@partner.Name</div>
+                                <div class="text-[11px] text-slate-500 truncate">@partner.Tag</div>
+                            </div>
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button type="button" onclick="editPartner('@partner.Id', '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(partner.Name))', '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(partner.Tag))', '@partner.Icon')" class="p-1.5 rounded-lg text-[#0f4d52] hover:bg-[#e6f4f2]" title="تعديل">
+                                <i data-lucide="edit-3" class="w-4 h-4"></i>
+                            </button>
+                            <form asp-controller="Specializations" asp-action="DeletePartner" method="post">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@partner.Id" />
+                                <button type="submit" class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50" title="حذف">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <!-- SECTION 5: Manage FAQs & Patient Testimonials -->
+    <div data-admin-section="content" class="space-y-6">
+        <!-- FAQs -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <form id="faqForm" asp-controller="Specializations" asp-action="SaveFaq" method="post" class="lg:col-span-5 bg-white rounded-2xl p-6 border border-[#dceae8] space-y-4 h-fit">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" id="faqId" value="" />
+                <div class="flex justify-between items-center">
+                    <h2 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                        <i data-lucide="help-circle" class="w-5 h-5 text-[#145d5e]"></i>
+                        <span>إضافة / تعديل سؤال شائع</span>
+                    </h2>
+                    <button type="button" onclick="resetFaqForm()" class="text-[11px] font-bold text-slate-500 hover:text-slate-800">تفريغ</button>
+                </div>
+                <div class="space-y-3 text-xs">
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">السؤال</label>
+                        <input name="question" id="faqQuestion" required maxlength="200" placeholder="اكتب السؤال الشائع..." class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] font-bold" />
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">الإجابة</label>
+                        <textarea name="answer" id="faqAnswer" required rows="3" maxlength="600" placeholder="اكتب الإجابة الواضحة..." class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] font-semibold"></textarea>
+                    </div>
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-[#0d3236] hover:bg-[#145d5e] text-[#c8f169] text-xs font-extrabold">حفظ السؤال</button>
+            </form>
+
+            <div class="lg:col-span-7 bg-white rounded-2xl p-6 border border-[#dceae8] space-y-3">
+                <h2 class="text-base font-extrabold text-slate-900">الأسئلة الشائعة الحالية (@content.Faqs.Count)</h2>
+                @foreach (var faq in content.Faqs)
+                {
+                    <div class="p-4 rounded-xl bg-[#f4f8f7] border border-[#dceae8] flex justify-between items-start gap-3">
+                        <div class="space-y-1">
+                            <div class="text-xs font-extrabold text-slate-900">@faq.Question</div>
+                            <p class="text-xs text-slate-600 leading-relaxed">@faq.Answer</p>
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button type="button" onclick="editFaq('@faq.Id', '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(faq.Question))', '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(faq.Answer))')" class="p-1.5 rounded-lg text-[#0f4d52] hover:bg-[#e6f4f2]" title="تعديل">
+                                <i data-lucide="edit-3" class="w-4 h-4"></i>
+                            </button>
+                            <form asp-controller="Specializations" asp-action="DeleteFaq" method="post">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@faq.Id" />
+                                <button type="submit" class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50" title="حذف">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <!-- Patient Testimonials -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <form id="testimonialForm" asp-controller="Specializations" asp-action="SaveTestimonial" method="post" class="lg:col-span-5 bg-white rounded-2xl p-6 border border-[#dceae8] space-y-4 h-fit">
+                @Html.AntiForgeryToken()
+                <input type="hidden" name="id" id="testId" value="" />
+                <div class="flex justify-between items-center">
+                    <h2 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                        <i data-lucide="star" class="w-5 h-5 text-amber-500"></i>
+                        <span>إضافة / تعديل رأي مريض</span>
+                    </h2>
+                    <button type="button" onclick="resetTestimonialForm()" class="text-[11px] font-bold text-slate-500 hover:text-slate-800">تفريغ</button>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">اسم المريض</label>
+                        <input name="name" id="testName" required maxlength="80" placeholder="مثال: أ. كريم محمد" class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] font-bold" />
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">الصفة / العيادة</label>
+                        <input name="role" id="testRole" required maxlength="80" placeholder="مثال: مريض بعيادة القلب" class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] font-bold" />
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">الوسم</label>
+                        <input name="tag" id="testTag" required maxlength="60" placeholder="مثال: تجربة الطابور الذكي" class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] font-bold" />
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">التقييم (1 إلى 5)</label>
+                        <input name="rating" id="testRating" type="number" min="1" max="5" step="0.1" value="5.0" required class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] font-bold" />
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="block font-bold text-slate-700 mb-1">نص التقييم</label>
+                        <textarea name="quote" id="testQuote" required rows="3" maxlength="400" placeholder="اكتب رأي المريض هنا..." class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] font-semibold"></textarea>
+                    </div>
+                </div>
+                <button type="submit" class="w-full py-2.5 rounded-xl bg-[#0d3236] hover:bg-[#145d5e] text-[#c8f169] text-xs font-extrabold">حفظ التقييم</button>
+            </form>
+
+            <div class="lg:col-span-7 bg-white rounded-2xl p-6 border border-[#dceae8] space-y-3">
+                <h2 class="text-base font-extrabold text-slate-900">آراء المرضى المعروضة حالياً (@content.Testimonials.Count)</h2>
+                @foreach (var t in content.Testimonials)
+                {
+                    <div class="p-4 rounded-xl bg-[#f4f8f7] border border-[#dceae8] flex justify-between items-start gap-3">
+                        <div class="space-y-1">
+                            <div class="flex flex-wrap items-center gap-2">
+                                <span class="text-xs font-extrabold text-slate-900">@t.Name</span>
+                                <span class="text-[11px] text-slate-500">(@t.Role)</span>
+                                <span class="px-2 py-0.5 rounded-full bg-amber-50 text-amber-700 border border-amber-200 text-[10px] font-extrabold">★ @t.Rating</span>
+                            </div>
+                            <p class="text-xs text-slate-600 leading-relaxed">"@t.Quote"</p>
+                        </div>
+                        <div class="flex items-center gap-1 shrink-0">
+                            <button type="button" onclick="editTestimonial('@t.Id', '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(t.Name))', '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(t.Role))', '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(t.Tag))', '@t.Rating', '@Html.Raw(System.Text.Encodings.Web.JavaScriptEncoder.Default.Encode(t.Quote))')" class="p-1.5 rounded-lg text-[#0f4d52] hover:bg-[#e6f4f2]" title="تعديل">
+                                <i data-lucide="edit-3" class="w-4 h-4"></i>
+                            </button>
+                            <form asp-controller="Specializations" asp-action="DeleteTestimonial" method="post">
+                                @Html.AntiForgeryToken()
+                                <input type="hidden" name="id" value="@t.Id" />
+                                <button type="submit" class="p-1.5 rounded-lg text-rose-600 hover:bg-rose-50" title="حذف">
+                                    <i data-lucide="trash-2" class="w-4 h-4"></i>
+                                </button>
+                            </form>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@section Scripts {
+<script>
+    (function () {
+        var btns = document.querySelectorAll('.admin-tab-btn');
+        var sections = document.querySelectorAll('[data-admin-section]');
+        btns.forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                var target = btn.getAttribute('data-admin-filter');
+                btns.forEach(function (b) {
+                    b.classList.remove('bg-[#0d3236]', 'text-[#c8f169]', 'shadow-sm');
+                    b.classList.add('bg-[#f4f8f7]', 'text-[#0c292d]');
+                });
+                btn.classList.add('bg-[#0d3236]', 'text-[#c8f169]', 'shadow-sm');
+                btn.classList.remove('bg-[#f4f8f7]', 'text-[#0c292d]');
+
+                sections.forEach(function (sec) {
+                    if (target === 'all' || sec.getAttribute('data-admin-section') === target) {
+                        sec.classList.remove('hidden');
+                    } else {
+                        sec.classList.add('hidden');
+                    }
+                });
+            });
+        });
+    })();
+
+    function editPartner(id, name, tag, icon) {
+        document.getElementById('partnerId').value = id;
+        document.getElementById('partnerName').value = name;
+        document.getElementById('partnerTag').value = tag;
+        document.getElementById('partnerIcon').value = icon || 'building-2';
+        document.getElementById('partnerForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    function resetPartnerForm() {
+        document.getElementById('partnerId').value = '';
+        document.getElementById('partnerName').value = '';
+        document.getElementById('partnerTag').value = '';
+    }
+
+    function editFaq(id, question, answer) {
+        document.getElementById('faqId').value = id;
+        document.getElementById('faqQuestion').value = question;
+        document.getElementById('faqAnswer').value = answer;
+        document.getElementById('faqForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    function resetFaqForm() {
+        document.getElementById('faqId').value = '';
+        document.getElementById('faqQuestion').value = '';
+        document.getElementById('faqAnswer').value = '';
+    }
+
+    function editTestimonial(id, name, role, tag, rating, quote) {
+        document.getElementById('testId').value = id;
+        document.getElementById('testName').value = name;
+        document.getElementById('testRole').value = role;
+        document.getElementById('testTag').value = tag;
+        document.getElementById('testRating').value = rating || '5.0';
+        document.getElementById('testQuote').value = quote;
+        document.getElementById('testimonialForm').scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+    function resetTestimonialForm() {
+        document.getElementById('testId').value = '';
+        document.getElementById('testName').value = '';
+        document.getElementById('testRole').value = '';
+        document.getElementById('testTag').value = '';
+        document.getElementById('testRating').value = '5.0';
+        document.getElementById('testQuote').value = '';
+    }
+</script>
+}

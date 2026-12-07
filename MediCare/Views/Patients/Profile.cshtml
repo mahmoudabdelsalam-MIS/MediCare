@@ -1,0 +1,158 @@
+﻿@model MediCare.Models.PatientProfileViewModel
+@{
+    ViewData["Title"] = "ملفي الشخصي";
+    var p = Model.Patient;
+    var isOwnProfile = User.IsInRole("Patient") || p == null;
+    var maxBirthDate = DateTime.Today.AddDays(-1).ToString("yyyy-MM-dd");
+}
+
+<!-- Medora Dark Emerald Profile Header -->
+<section class="mc-medora-page-banner text-white py-9">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 flex flex-wrap justify-between items-center gap-4">
+        <div class="flex items-center gap-4">
+            <div class="w-14 h-14 rounded-2xl bg-[#c8f169]/15 border border-[#c8f169]/35 text-[#c8f169] flex items-center justify-center font-extrabold text-lg">
+                <i data-lucide="user" class="w-7 h-7"></i>
+            </div>
+            <div>
+                <span class="px-3 py-0.5 rounded-full text-[11px] font-bold bg-[#c8f169]/15 text-[#c8f169]">
+                    @(p != null ? $"ملف المريض #{p.PatientId}" : ArabicHelper.TranslateRole(Model.Role))
+                </span>
+                <h1 class="text-2xl sm:text-3xl font-bold text-white mt-1">@Model.FullName</h1>
+                <p class="text-xs text-white/75">رقم الهاتف: @(string.IsNullOrWhiteSpace(Model.Phone) ? "غير مسجل" : Model.Phone)</p>
+            </div>
+        </div>
+        <div class="flex flex-wrap gap-2">
+            @if (isOwnProfile)
+            {
+                <button type="button" onclick="document.getElementById('editProfilePanel').classList.toggle('hidden')" class="px-5 py-2.5 rounded-full bg-[#c8f169] hover:bg-[#d5f682] text-xs font-extrabold text-[#0a2a2e] flex items-center gap-1.5 shadow-md transition">
+                    <i data-lucide="edit-3" class="w-4 h-4"></i>
+                    <span>تعديل بياناتي</span>
+                </button>
+            }
+            @if (p != null)
+            {
+                <a asp-controller="MedicalRecords" asp-action="Index" asp-route-patientId="@p.PatientId" class="mc-glass-pill hover:bg-white/15 px-4 py-2.5 rounded-full text-xs font-bold text-white transition">السجلات الطبية (@Model.Records.Count)</a>
+                <a asp-controller="Prescriptions" asp-action="Index" asp-route-patientId="@p.PatientId" class="mc-glass-pill hover:bg-white/15 px-4 py-2.5 rounded-full text-xs font-bold text-[#c8f169] transition">الروشتات (@Model.Prescriptions.Count)</a>
+            }
+        </div>
+    </div>
+</section>
+
+<div class="max-w-7xl mx-auto px-4 sm:px-6 py-8 space-y-6">
+
+    <!-- Edit My Data Form (Toggleable) -->
+    @if (isOwnProfile)
+    {
+        <form id="editProfilePanel" asp-controller="Patients" asp-action="UpdateProfile" method="post" class="hidden bg-white rounded-2xl p-6 border-2 border-[#b9dfda] shadow-sm space-y-5">
+            @Html.AntiForgeryToken()
+            <div class="flex justify-between items-center pb-3 border-b border-slate-100">
+                <h2 class="text-base font-extrabold text-slate-900 flex items-center gap-2">
+                    <i data-lucide="edit-3" class="w-5 h-5 text-[#145d5e]"></i>
+                    <span>تعديل البيانات الشخصية</span>
+                </h2>
+                <button type="button" onclick="document.getElementById('editProfilePanel').classList.add('hidden')" class="text-xs font-bold text-slate-500 hover:text-slate-800">إغلاق</button>
+            </div>
+
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-xs">
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">الاسم الكامل</label>
+                    <input name="fullName" value="@Model.FullName" required maxlength="100" class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] font-bold" />
+                </div>
+                <div>
+                    <label class="block font-bold text-slate-700 mb-1">رقم الهاتف</label>
+                    <input name="phone" type="tel" value="@Model.Phone" maxlength="15" pattern="[0-9+\-\s]{7,15}" placeholder="01012345678" class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] font-bold" />
+                </div>
+                @if (p != null)
+                {
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">تاريخ الميلاد</label>
+                        <input name="dateOfBirth" type="date" value="@p.DateOfBirth.ToString("yyyy-MM-dd")" max="@maxBirthDate" class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] font-bold" />
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">النوع</label>
+                        <select name="gender" class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] font-bold">
+                            <option value="Male" selected="@(p.Gender == "Male")">ذكر</option>
+                            <option value="Female" selected="@(p.Gender == "Female")">أنثى</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">العنوان</label>
+                        <input name="address" value="@p.Address" maxlength="200" class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] font-bold" />
+                    </div>
+                    <div>
+                        <label class="block font-bold text-slate-700 mb-1">رقم الطوارئ</label>
+                        <input name="emergencyContact" type="tel" value="@p.EmergencyContact" maxlength="15" placeholder="01122334455" class="w-full p-2.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] font-bold" />
+                    </div>
+                }
+            </div>
+
+            <div class="flex items-center gap-3 pt-2">
+                <button type="submit" class="px-6 py-2.5 rounded-full bg-[#c8f169] hover:bg-[#d5f682] text-[#0a2a2e] text-xs font-extrabold shadow-sm transition">
+                    حفظ التعديلات
+                </button>
+                <button type="button" onclick="document.getElementById('editProfilePanel').classList.add('hidden')" class="px-5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">
+                    إلغاء
+                </button>
+            </div>
+        </form>
+    }
+
+    @if (p != null)
+    {
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+            <div class="lg:col-span-5 bg-white rounded-2xl p-6 border border-[#dceae8] space-y-4">
+                <h2 class="text-base font-extrabold text-slate-900">البيانات الشخصية الأساسية</h2>
+                <div class="space-y-2.5 text-xs">
+                    <div class="p-3 rounded-xl bg-[#f4f8f7] border border-[#dceae8] flex justify-between"><span class="text-slate-500">رقم الهاتف:</span><strong>@(string.IsNullOrWhiteSpace(p.Phone) ? "-" : p.Phone)</strong></div>
+                    <div class="p-3 rounded-xl bg-[#f4f8f7] border border-[#dceae8] flex justify-between"><span class="text-slate-500">تاريخ الميلاد:</span><strong>@p.DateOfBirth.ToString("yyyy-MM-dd")</strong></div>
+                    <div class="p-3 rounded-xl bg-[#f4f8f7] border border-[#dceae8] flex justify-between"><span class="text-slate-500">النوع:</span><strong>@ArabicHelper.TranslateGender(p.Gender)</strong></div>
+                    <div class="p-3 rounded-xl bg-[#f4f8f7] border border-[#dceae8] flex justify-between"><span class="text-slate-500">العنوان:</span><strong>@(string.IsNullOrWhiteSpace(p.Address) ? "-" : p.Address)</strong></div>
+                    <div class="p-3 rounded-xl bg-[#f4f8f7] border border-[#dceae8] flex justify-between"><span class="text-slate-500">رقم الطوارئ:</span><strong>@(string.IsNullOrWhiteSpace(p.EmergencyContact) ? "-" : p.EmergencyContact)</strong></div>
+                </div>
+            </div>
+
+            <div class="lg:col-span-7 bg-white rounded-2xl p-6 border border-[#dceae8] space-y-4">
+                <h2 class="text-base font-extrabold text-slate-900">سجل المواعيد (@Model.Appointments.Count)</h2>
+                @if (!Model.Appointments.Any())
+                {
+                    <p class="text-xs text-slate-500">لا توجد مواعيد مسجلة بعد.</p>
+                }
+                else
+                {
+                    <div class="space-y-2.5">
+                        @foreach (var apt in Model.Appointments)
+                        {
+                            <div class="p-3.5 rounded-xl bg-[#f4f8f7] border border-[#dceae8] flex justify-between items-center text-xs">
+                                <div>
+                                    <div class="font-extrabold text-slate-900">@apt.DoctorName (@apt.SpecializationName)</div>
+                                    <div class="text-slate-500 mt-0.5">@ArabicHelper.TranslateDay(apt.AppointmentDate.DayOfWeek.ToString()) @apt.AppointmentDate.ToString("yyyy-MM-dd") • @apt.StartTime.ToString("hh:mm tt")</div>
+                                </div>
+                                <span class="px-2.5 py-1 rounded-lg bg-white border border-[#dceae8] font-bold">@ArabicHelper.TranslateAppointmentStatus(apt.Status)</span>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="bg-white rounded-2xl p-6 border border-[#dceae8] space-y-3 text-xs">
+            <h2 class="text-base font-extrabold text-slate-900">معلومات الحساب</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="p-4 rounded-xl bg-[#f4f8f7] border border-[#dceae8]">
+                    <div class="text-slate-500 mb-1">الاسم</div>
+                    <div class="font-extrabold text-slate-900">@Model.FullName</div>
+                </div>
+                <div class="p-4 rounded-xl bg-[#f4f8f7] border border-[#dceae8]">
+                    <div class="text-slate-500 mb-1">الصلاحية</div>
+                    <div class="font-extrabold text-[#0f4d52]">@ArabicHelper.TranslateRole(Model.Role)</div>
+                </div>
+                <div class="p-4 rounded-xl bg-[#f4f8f7] border border-[#dceae8]">
+                    <div class="text-slate-500 mb-1">رقم الهاتف</div>
+                    <div class="font-extrabold text-slate-900">@(string.IsNullOrWhiteSpace(Model.Phone) ? "غير مسجل" : Model.Phone)</div>
+                </div>
+            </div>
+        </div>
+    }
+</div>

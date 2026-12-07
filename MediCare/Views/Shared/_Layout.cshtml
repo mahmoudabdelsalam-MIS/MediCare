@@ -1,50 +1,542 @@
-﻿<!DOCTYPE html>
-<html lang="en">
+﻿@using System.Security.Claims
+@using MediCare.Models
+@using Microsoft.Extensions.Caching.Memory
+@inject MediCare.Services.SiteContentService SiteContent
+@inject MediCare.BLL.Services.Interfaces.ISpecializationService SpecService
+@inject IMemoryCache Cache
+@{
+    var pageTitle = ViewData["Title"] != null ? $"{ViewData["Title"]} | MediCare" : "MediCare | رعاية طبية ذكية";
+    var isAuth = User.Identity?.IsAuthenticated == true;
+    var userRole = User.FindFirstValue(ClaimTypes.Role) ?? "Guest";
+    var userName = User.Identity?.Name ?? "زائر";
+    var currentController = ViewContext.RouteData.Values["controller"]?.ToString() ?? "";
+    var currentAction = ViewContext.RouteData.Values["action"]?.ToString() ?? "";
+    var roleNotifications = isAuth ? SiteContent.GetNotificationsForRole(userRole) : new List<MediCare.Services.SiteNotificationItem>();
+    var footerSpecs = isAuth
+        ? (await Cache.GetOrCreateAsync("mc_footer_specs", async entry =>
+          {
+              entry.AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(3);
+              return (await SpecService.GetAllAsync()).Take(6).ToList();
+          })) ?? new List<MediCare.BLL.DTOs.SpecializationDto>()
+        : new List<MediCare.BLL.DTOs.SpecializationDto>();
+
+    string NavClass(string ctrl, string act = "Index")
+    {
+        bool active = string.Equals(currentController, ctrl, StringComparison.OrdinalIgnoreCase) &&
+                      string.Equals(currentAction, act, StringComparison.OrdinalIgnoreCase);
+        return active
+            ? "px-3.5 py-1.5 rounded-full text-xs font-bold transition-all duration-200 bg-white/15 text-white shadow-inner"
+            : "px-3.5 py-1.5 rounded-full text-xs font-medium transition-all duration-200 text-white/75 hover:text-white hover:bg-white/10";
+    }
+}
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
 <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@ViewData["Title"] - MediCare</title>
-    <script type="importmap"></script>
-    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 36 36'%3E%3Crect width='36' height='36' rx='10' fill='%230a2a2e'/%3E%3Crect x='14' y='5' width='8' height='26' rx='3' fill='%23c8f169' fill-opacity='0.28'/%3E%3Crect x='5' y='14' width='26' height='8' rx='3' fill='%23c8f169' fill-opacity='0.28'/%3E%3Cpath d='M7 18H12.5L15 12L19 24L22 15.5L24 18H29' stroke='%23c8f169' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round' fill='none'/%3E%3C/svg%3E" />
+    <title>@pageTitle</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="~/css/medicare.css" asp-append-version="true" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/MediCare.styles.css" asp-append-version="true" />
 </head>
-<body>
-    <header>
-        <nav class="navbar navbar-expand-sm navbar-toggleable-sm navbar-light bg-white border-bottom box-shadow mb-3">
-            <div class="container-fluid">
-                <a class="navbar-brand" asp-area="" asp-controller="Home" asp-action="Index">MediCare</a>
-                <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target=".navbar-collapse" aria-controls="navbarSupportedContent"
-                        aria-expanded="false" aria-label="Toggle navigation">
-                    <span class="navbar-toggler-icon"></span>
-                </button>
-                <div class="navbar-collapse collapse d-sm-inline-flex justify-content-between">
-                    <ul class="navbar-nav flex-grow-1">
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Index">Home</a>
-                        </li>
-                        <li class="nav-item">
-                            <a class="nav-link text-dark" asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
-                        </li>
+<body class="min-h-screen flex flex-col bg-[#f4f8f7] text-[#0c292d] font-sans antialiased">
+
+    <!-- Floating 8-Second Toast Notifications Container (Right Side, Clear of Floating Navbar) -->
+    <div id="mc-toast-container" class="fixed top-20 right-5 z-50 flex flex-col gap-3 max-w-md w-[calc(100vw-2.5rem)] sm:w-full pointer-events-none print:hidden">
+        @if (TempData["Success"] != null)
+        {
+            <div class="mc-toast pointer-events-auto bg-white rounded-2xl shadow-2xl border border-[#b9dfda] overflow-hidden">
+                <div class="p-4 flex items-start justify-between gap-3">
+                    <div class="flex items-start gap-3">
+                        <div class="w-8 h-8 rounded-xl bg-[#0d3236] text-[#c8f169] flex items-center justify-center shrink-0">
+                            <i data-lucide="check-circle-2" class="w-4 h-4"></i>
+                        </div>
+                        <div class="text-xs">
+                            <div class="font-extrabold text-[#0a2a2e]">تم بنجاح</div>
+                            <p class="font-semibold text-[#3c575b] mt-0.5 leading-relaxed">@TempData["Success"]</p>
+                        </div>
+                    </div>
+                    <button type="button" class="mc-toast-close text-slate-400 hover:text-[#0a2a2e] text-xs font-bold p-1">✕</button>
+                </div>
+                <div class="h-1 bg-[#e5f2f0] w-full"><div class="mc-toast-bar h-full bg-[#145d5e]"></div></div>
+            </div>
+        }
+        @if (TempData["Error"] != null)
+        {
+            <div class="mc-toast pointer-events-auto bg-white rounded-2xl shadow-2xl border border-rose-200 overflow-hidden">
+                <div class="p-4 flex items-start justify-between gap-3">
+                    <div class="flex items-start gap-3">
+                        <div class="w-8 h-8 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                            <i data-lucide="alert-circle" class="w-4 h-4"></i>
+                        </div>
+                        <div class="text-xs">
+                            <div class="font-extrabold text-rose-900">تنبيه</div>
+                            <p class="font-semibold text-slate-700 mt-0.5 leading-relaxed">@TempData["Error"]</p>
+                        </div>
+                    </div>
+                    <button type="button" class="mc-toast-close text-slate-400 hover:text-slate-700 text-xs font-bold p-1">✕</button>
+                </div>
+                <div class="h-1 bg-rose-100 w-full"><div class="mc-toast-bar h-full bg-rose-500"></div></div>
+            </div>
+        }
+    </div>
+
+    <!-- Medora Detached 3-Pill Floating Glass Navbar (Transparent over Hero, Emerald Gradient on Scroll) -->
+    @if (isAuth)
+    {
+        <header id="mc-header" class="fixed top-0 inset-x-0 z-30 bg-transparent border-b border-transparent transition-all duration-300 print:hidden">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex lg:grid lg:grid-cols-[1fr_auto_1fr] items-center justify-between gap-3">
+
+                <!-- Pill 1 (Right): Brand Wordmark + Slogan Side-by-Side -->
+                <div class="justify-self-start">
+                    <a asp-controller="Home" asp-action="Index" class="mc-glass-pill rounded-full px-4 py-2 inline-flex items-center gap-2.5 shrink-0 group hover:bg-white/15 transition-colors whitespace-nowrap">
+                        <svg viewBox="0 0 36 36" fill="none" class="w-6 h-6 shrink-0">
+                            <rect x="14" y="4" width="8" height="28" rx="4" fill="#c8f169" fill-opacity="0.28" />
+                            <rect x="4" y="14" width="28" height="8" rx="4" fill="#c8f169" fill-opacity="0.28" />
+                            <path d="M6 18H12.5L15 11.5L19.5 24.5L22.5 15.5L24.5 18H30" stroke="#c8f169" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                        <span class="text-base font-extrabold tracking-tight text-white" dir="ltr">
+                            Medi<span class="text-[#c8f169]">Care</span>
+                        </span>
+                        <span class="hidden sm:inline text-white/30 text-xs">|</span>
+                        <span class="hidden sm:inline text-[11px] font-semibold text-white/80">رعاية طبية ذكية</span>
+                    </a>
+                </div>
+
+                <!-- Pill 2 (Dead-Center, Snug Fit to Links — Zero Dead Space) -->
+                <div class="hidden lg:flex items-center justify-center gap-2 mc-glass-pill rounded-full px-2 py-1.5 w-fit justify-self-center">
+                    <nav class="flex items-center gap-1">
+                        <a asp-controller="Home" asp-action="Index" class="@NavClass("Home", "Index")">الرئيسية</a>
+
+                        @if (userRole == "Patient")
+                        {
+                            <a asp-controller="Doctors" asp-action="Index" class="@NavClass("Doctors", "Index")">الأطباء</a>
+                            <a asp-controller="Appointments" asp-action="Queue" class="@NavClass("Appointments", "Queue")">الطابور الذكي</a>
+                            <a asp-controller="Appointments" asp-action="Index" class="@NavClass("Appointments", "Index")">مواعيدي</a>
+                            <a asp-controller="TreatmentPlans" asp-action="Index" class="@NavClass("TreatmentPlans", "Index")">خطتي العلاجية</a>
+                        }
+                        else if (userRole == "Doctor")
+                        {
+                            <a asp-controller="MedicalRecords" asp-action="Workspace" class="@NavClass("MedicalRecords", "Workspace")">عيادة الطبيب</a>
+                            <a asp-controller="Appointments" asp-action="Index" class="@NavClass("Appointments", "Index")">مواعيد مرضاي</a>
+                            <a asp-controller="WorkingHours" asp-action="Index" class="@NavClass("WorkingHours", "Index")">جدول العمل</a>
+                            <a asp-controller="Appointments" asp-action="QueueDesk" class="@NavClass("Appointments", "QueueDesk")">الطابور</a>
+                        }
+                        else if (userRole == "Receptionist")
+                        {
+                            <a asp-controller="Appointments" asp-action="QueueDesk" class="@NavClass("Appointments", "QueueDesk")">مكتب الطابور والـ QR</a>
+                            <a asp-controller="Appointments" asp-action="Index" class="@NavClass("Appointments", "Index")">تنظيم المواعيد</a>
+                            <a asp-controller="Appointments" asp-action="TvDisplay" class="@NavClass("Appointments", "TvDisplay")">شاشة الانتظار</a>
+                        }
+                        else if (userRole == "Admin")
+                        {
+                            <a asp-controller="Specializations" asp-action="Index" class="@NavClass("Specializations", "Index")">لوحة الإدارة</a>
+                            <a asp-controller="Appointments" asp-action="QueueDesk" class="@NavClass("Appointments", "QueueDesk")">مكتب الطابور</a>
+                            <a asp-controller="WorkingHours" asp-action="Index" class="@NavClass("WorkingHours", "Index")">مواعيد الأطباء</a>
+                            <a asp-controller="Patients" asp-action="Index" class="@NavClass("Patients", "Index")">المرضى</a>
+                        }
+                    </nav>
+
+                    @if (userRole == "Patient")
+                    {
+                        <form asp-controller="Doctors" asp-action="Index" method="get" class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/10 border border-white/15 w-36 xl:w-44">
+                            <i data-lucide="search" class="w-3.5 h-3.5 text-white/70 shrink-0"></i>
+                            <input type="text" name="search" placeholder="ابحث عن طبيب..." class="bg-transparent border-0 outline-none text-white placeholder:text-white/55 text-xs w-full font-medium" />
+                        </form>
+                    }
+                </div>
+
+                <!-- Pill 3 (Left): Notifications + User Dropdown + Lime CTA -->
+                <div class="flex items-center gap-2 justify-self-end">
+                    <!-- Dynamic Notifications Pop-up -->
+                    <div class="relative" id="mc-notif-wrapper">
+                        <button type="button" id="mc-notif-btn" title="الإشعارات" class="relative w-10 h-10 rounded-full mc-glass-pill hover:bg-white/15 text-white flex items-center justify-center transition-colors">
+                            <i data-lucide="bell" class="w-4 h-4"></i>
+                            @if (roleNotifications.Any())
+                            {
+                                <span id="mc-notif-badge" class="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-[#c8f169] text-[#09262a] text-[10px] font-extrabold flex items-center justify-center shadow-sm">@roleNotifications.Count</span>
+                            }
+                        </button>
+
+                        <div id="mc-notif-popover" class="mc-popover hidden absolute left-0 mt-2.5 w-80 sm:w-96 bg-white rounded-2xl shadow-2xl border border-[#d5e5e3] p-3 z-50 space-y-2.5 text-xs text-[#0c292d]">
+                            <div class="flex items-center justify-between pb-2 border-b border-slate-100 px-1">
+                                <div class="flex items-center gap-1.5">
+                                    <i data-lucide="bell" class="w-4 h-4 text-[#145d5e]"></i>
+                                    <span class="font-extrabold text-[#0a2a2e] text-sm">الإشعارات والتنبيهات</span>
+                                </div>
+                                <button type="button" id="mc-mark-all-read" class="text-[11px] font-bold flex items-center gap-1 text-[#145d5e] hover:underline">
+                                    <i data-lucide="check-check" class="w-3.5 h-3.5"></i>
+                                    <span>تحديد الكل كمقروء</span>
+                                </button>
+                            </div>
+
+                            <div id="mc-notif-list" class="max-h-72 overflow-y-auto space-y-2">
+                                @if (!roleNotifications.Any())
+                                {
+                                    <div class="p-4 text-center text-slate-400 font-semibold">لا توجد إشعارات جديدة حالياً.</div>
+                                }
+                                else
+                                {
+                                    @foreach (var n in roleNotifications)
+                                    {
+                                        <div class="mc-notif-item p-3 rounded-xl border bg-[#f0f9f8] border-[#cde5e2] text-[#0c292d] cursor-pointer flex items-start justify-between gap-2.5">
+                                            <div class="flex items-start gap-2.5">
+                                                <i data-lucide="bell-ring" class="w-4 h-4 text-[#145d5e] shrink-0 mt-0.5"></i>
+                                                <div class="space-y-0.5">
+                                                    <div class="font-extrabold text-[#0a2a2e]">@n.Title</div>
+                                                    <p class="font-medium text-[#4a6569] leading-snug">@n.Message</p>
+                                                    <span class="text-[10px] text-slate-400 block pt-0.5">@n.CreatedAt.ToString("yyyy-MM-dd hh:mm tt")</span>
+                                                </div>
+                                            </div>
+                                            <span class="mc-unread-dot w-2 h-2 rounded-full bg-[#145d5e] shrink-0 mt-1.5"></span>
+                                        </div>
+                                    }
+                                }
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- User Dropdown Glass Pill -->
+                    <div class="relative" id="mc-portal-wrapper">
+                        <button type="button" id="mc-portal-btn" class="h-10 px-3.5 rounded-full mc-glass-pill hover:bg-white/15 text-white text-xs font-bold flex items-center gap-2 transition-colors">
+                            <i data-lucide="user" class="w-3.5 h-3.5 text-[#c8f169]"></i>
+                            <span class="max-w-[96px] truncate hidden sm:inline">@userName</span>
+                            <span id="mc-portal-chevron" class="inline-flex">
+                                <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-white/70"></i>
+                            </span>
+                        </button>
+
+                        <div id="mc-portal-menu" class="mc-popover hidden absolute left-0 mt-2.5 w-64 bg-white rounded-2xl shadow-2xl border border-[#d5e5e3] p-2 z-50 space-y-1 text-xs text-[#0c292d]">
+                            <div class="px-3 py-2 border-b border-slate-100">
+                                <div class="font-extrabold text-[#0a2a2e] truncate">@userName</div>
+                                <div class="text-[11px] font-bold text-[#145d5e] mt-0.5">الصلاحية: @ArabicHelper.TranslateRole(userRole)</div>
+                            </div>
+
+                            <!-- Quick Nav on Mobile/Tablet -->
+                            <div class="lg:hidden border-b border-slate-100 pb-1 space-y-0.5">
+                                <a asp-controller="Home" asp-action="Index" class="flex items-center gap-2.5 px-3 py-2 rounded-xl font-bold text-[#0c292d] hover:bg-[#f0f9f8]">
+                                    <i data-lucide="building-2" class="w-4 h-4 text-[#145d5e]"></i>
+                                    <span>الرئيسية</span>
+                                </a>
+                                @if (userRole == "Patient")
+                                {
+                                    <a asp-controller="Doctors" asp-action="Index" class="flex items-center gap-2.5 px-3 py-2 rounded-xl font-bold text-[#0c292d] hover:bg-[#f0f9f8]">
+                                        <i data-lucide="stethoscope" class="w-4 h-4 text-[#145d5e]"></i>
+                                        <span>الأطباء</span>
+                                    </a>
+                                    <a asp-controller="Appointments" asp-action="Queue" class="flex items-center gap-2.5 px-3 py-2 rounded-xl font-bold text-[#0c292d] hover:bg-[#f0f9f8]">
+                                        <i data-lucide="qr-code" class="w-4 h-4 text-[#145d5e]"></i>
+                                        <span>الطابور الذكي</span>
+                                    </a>
+                                    <a asp-controller="Appointments" asp-action="Index" class="flex items-center gap-2.5 px-3 py-2 rounded-xl font-bold text-[#0c292d] hover:bg-[#f0f9f8]">
+                                        <i data-lucide="calendar" class="w-4 h-4 text-[#145d5e]"></i>
+                                        <span>مواعيدي</span>
+                                    </a>
+                                }
+                                else if (userRole == "Doctor")
+                                {
+                                    <a asp-controller="Appointments" asp-action="Index" class="flex items-center gap-2.5 px-3 py-2 rounded-xl font-bold text-[#0c292d] hover:bg-[#f0f9f8]">
+                                        <i data-lucide="calendar" class="w-4 h-4 text-[#145d5e]"></i>
+                                        <span>مواعيد مرضاي</span>
+                                    </a>
+                                    <a asp-controller="Appointments" asp-action="QueueDesk" class="flex items-center gap-2.5 px-3 py-2 rounded-xl font-bold text-[#0c292d] hover:bg-[#f0f9f8]">
+                                        <i data-lucide="ticket" class="w-4 h-4 text-[#145d5e]"></i>
+                                        <span>مكتب الطابور</span>
+                                    </a>
+                                }
+                                else if (userRole == "Receptionist")
+                                {
+                                    <a asp-controller="Appointments" asp-action="TvDisplay" class="flex items-center gap-2.5 px-3 py-2 rounded-xl font-bold text-[#0c292d] hover:bg-[#f0f9f8]">
+                                        <i data-lucide="tv" class="w-4 h-4 text-[#145d5e]"></i>
+                                        <span>شاشة الانتظار</span>
+                                    </a>
+                                }
+                                else if (userRole == "Admin")
+                                {
+                                    <a asp-controller="WorkingHours" asp-action="Index" class="flex items-center gap-2.5 px-3 py-2 rounded-xl font-bold text-[#0c292d] hover:bg-[#f0f9f8]">
+                                        <i data-lucide="clock" class="w-4 h-4 text-[#145d5e]"></i>
+                                        <span>مواعيد الأطباء</span>
+                                    </a>
+                                    <a asp-controller="Patients" asp-action="Index" class="flex items-center gap-2.5 px-3 py-2 rounded-xl font-bold text-[#0c292d] hover:bg-[#f0f9f8]">
+                                        <i data-lucide="users" class="w-4 h-4 text-[#145d5e]"></i>
+                                        <span>المرضى</span>
+                                    </a>
+                                }
+                            </div>
+
+                            <a asp-controller="Patients" asp-action="Profile" class="flex items-center gap-2.5 px-3 py-2 rounded-xl font-bold text-[#0c292d] hover:bg-[#f0f9f8] transition-colors">
+                                <i data-lucide="settings" class="w-4 h-4 text-[#587276]"></i>
+                                <span>بياناتي وتعديل الملف الشخصي</span>
+                            </a>
+
+                            @if (userRole == "Patient")
+                            {
+                                <a asp-controller="MedicalRecords" asp-action="Index" class="flex items-center gap-2.5 px-3 py-2 rounded-xl font-bold text-[#0c292d] hover:bg-[#f0f9f8]">
+                                    <i data-lucide="file-text" class="w-4 h-4 text-[#587276]"></i>
+                                    <span>السجلات الطبية</span>
+                                </a>
+                                <a asp-controller="Prescriptions" asp-action="Index" class="flex items-center gap-2.5 px-3 py-2 rounded-xl font-bold text-[#0c292d] hover:bg-[#f0f9f8]">
+                                    <i data-lucide="pill" class="w-4 h-4 text-[#587276]"></i>
+                                    <span>الروشتات الرقمية</span>
+                                </a>
+                                <a asp-controller="TreatmentPlans" asp-action="Index" class="flex items-center gap-2.5 px-3 py-2 rounded-xl font-bold text-[#0c292d] hover:bg-[#f0f9f8]">
+                                    <i data-lucide="clipboard-list" class="w-4 h-4 text-[#587276]"></i>
+                                    <span>الخطط العلاجية</span>
+                                </a>
+                            }
+                            else if (userRole == "Doctor")
+                            {
+                                <a asp-controller="MedicalRecords" asp-action="Workspace" class="flex items-center gap-2.5 px-3 py-2 rounded-xl font-bold text-[#145d5e] hover:bg-[#f0f9f8]">
+                                    <i data-lucide="stethoscope" class="w-4 h-4"></i>
+                                    <span>عيادة الطبيب والتوثيق</span>
+                                </a>
+                                <a asp-controller="WorkingHours" asp-action="Index" class="flex items-center gap-2.5 px-3 py-2 rounded-xl font-bold text-[#145d5e] hover:bg-[#f0f9f8]">
+                                    <i data-lucide="clock" class="w-4 h-4"></i>
+                                    <span>إدارة ساعات العمل</span>
+                                </a>
+                            }
+                            else if (userRole == "Receptionist")
+                            {
+                                <a asp-controller="Appointments" asp-action="QueueDesk" class="flex items-center gap-2.5 px-3 py-2 rounded-xl font-bold text-[#145d5e] hover:bg-[#f0f9f8]">
+                                    <i data-lucide="qr-code" class="w-4 h-4"></i>
+                                    <span>مكتب الطابور والـ QR</span>
+                                </a>
+                                <a asp-controller="Appointments" asp-action="Index" class="flex items-center gap-2.5 px-3 py-2 rounded-xl font-bold text-[#145d5e] hover:bg-[#f0f9f8]">
+                                    <i data-lucide="calendar-check" class="w-4 h-4"></i>
+                                    <span>تنظيم المواعيد</span>
+                                </a>
+                            }
+                            else if (userRole == "Admin")
+                            {
+                                <a asp-controller="Specializations" asp-action="Index" class="flex items-center gap-2.5 px-3 py-2 rounded-xl font-bold text-[#145d5e] hover:bg-[#f0f9f8]">
+                                    <i data-lucide="shield-check" class="w-4 h-4"></i>
+                                    <span>لوحة الإدارة والمحتوى</span>
+                                </a>
+                            }
+
+                            <div class="border-t border-slate-100 pt-1">
+                                <form asp-controller="Account" asp-action="Logout" method="post">
+                                    @Html.AntiForgeryToken()
+                                    <button type="submit" class="w-full text-right flex items-center gap-2.5 px-3 py-2 rounded-xl font-bold text-rose-600 hover:bg-rose-50 transition-colors">
+                                        <i data-lucide="log-in" class="w-4 h-4"></i>
+                                        <span>تسجيل الخروج</span>
+                                    </button>
+                                </form>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Primary Lime Pill CTA (Patients ONLY) -->
+                    @if (userRole == "Patient")
+                    {
+                        <a asp-controller="Doctors" asp-action="Index" class="h-10 px-4 sm:px-5 rounded-full text-xs font-extrabold text-[#0a2a2e] bg-[#c8f169] hover:bg-[#d5f682] shadow-md flex items-center gap-1.5 transition-all duration-200 active:scale-95 shrink-0">
+                            <i data-lucide="calendar-plus" class="w-3.5 h-3.5"></i>
+                            <span>حجز موعد</span>
+                        </a>
+                    }
+                </div>
+            </div>
+        </header>
+    }
+
+    <!-- Main Content (Fixed stable background — zero upward jump on navigation) -->
+    <main class="flex-1">
+        @RenderBody()
+    </main>
+
+    <!-- Medora Footer Matching Exact Navbar & Hero Emerald Gradient (Hidden on Sign Out / Guest) -->
+    @if (isAuth)
+    {
+        <footer class="mc-medora-footer text-white/80 mt-16 border-t border-white/15 print:hidden">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 py-12 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8 border-b border-white/15 text-xs">
+                <div class="space-y-3">
+                    <div class="flex items-center gap-2.5">
+                        <svg viewBox="0 0 36 36" fill="none" class="w-6 h-6">
+                            <rect x="14" y="4" width="8" height="28" rx="4" fill="#c8f169" fill-opacity="0.28" />
+                            <rect x="4" y="14" width="28" height="8" rx="4" fill="#c8f169" fill-opacity="0.28" />
+                            <path d="M6 18H12.5L15 11.5L19.5 24.5L22.5 15.5L24.5 18H30" stroke="#c8f169" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                        <span class="font-extrabold text-white text-lg tracking-tight" dir="ltr">
+                            Medi<span class="text-[#c8f169]">Care.</span>
+                        </span>
+                        <span class="text-white/30">|</span>
+                        <span class="text-[11px] font-semibold text-white/75">رعاية طبية ذكية</span>
+                    </div>
+                    <p class="text-white/70 leading-relaxed max-w-xs">
+                        منظومة طبية متكاملة لإدارة العيادات، حجز المواعيد بدون تضارب، الطابور الذكي بـ QR، والملفات والروشتات الرقمية.
+                    </p>
+                </div>
+
+                <div class="space-y-2.5">
+                    <div class="font-extrabold text-white text-sm">روابط سريعة</div>
+                    <ul class="space-y-2 font-medium">
+                        <li><a asp-controller="Home" asp-action="Index" class="hover:text-[#c8f169] transition-colors">الصفحة الرئيسية</a></li>
+                        @if (userRole == "Patient")
+                        {
+                            <li><a asp-controller="Doctors" asp-action="Index" class="hover:text-[#c8f169] transition-colors">الأطباء والتخصصات</a></li>
+                            <li><a asp-controller="Appointments" asp-action="Queue" class="hover:text-[#c8f169] transition-colors">الطابور الذكي QR</a></li>
+                        }
+                        else if (userRole == "Doctor")
+                        {
+                            <li><a asp-controller="MedicalRecords" asp-action="Workspace" class="hover:text-[#c8f169] transition-colors">عيادة الطبيب</a></li>
+                            <li><a asp-controller="WorkingHours" asp-action="Index" class="hover:text-[#c8f169] transition-colors">جدول ساعات العمل</a></li>
+                        }
+                        else if (userRole == "Receptionist")
+                        {
+                            <li><a asp-controller="Appointments" asp-action="QueueDesk" class="hover:text-[#c8f169] transition-colors">مكتب الطابور والـ QR</a></li>
+                            <li><a asp-controller="Appointments" asp-action="Index" class="hover:text-[#c8f169] transition-colors">تنظيم المواعيد</a></li>
+                        }
+                        else if (userRole == "Admin")
+                        {
+                            <li><a asp-controller="Specializations" asp-action="Index" class="hover:text-[#c8f169] transition-colors">لوحة إدارة النظام</a></li>
+                            <li><a asp-controller="Patients" asp-action="Index" class="hover:text-[#c8f169] transition-colors">دليل المرضى</a></li>
+                        }
+                        <li><a asp-controller="Appointments" asp-action="TvDisplay" class="hover:text-[#c8f169] transition-colors">شاشة الانتظار العامة</a></li>
+                    </ul>
+                </div>
+
+                <!-- Clickable Real Specializations Filtered Links -->
+                <div class="space-y-2.5">
+                    <div class="font-extrabold text-white text-sm">الأقسام والخدمات</div>
+                    <ul class="space-y-2 font-medium">
+                        @foreach (var sp in footerSpecs)
+                        {
+                            <li>
+                                @if (userRole == "Patient")
+                                {
+                                    <a asp-controller="Doctors" asp-action="Index" asp-route-specializationId="@sp.SpecializationId" class="inline-flex items-center gap-1.5 text-white/75 hover:text-[#c8f169] transition-colors">
+                                        <i data-lucide="chevron-left" class="w-3 h-3 text-[#c8f169]"></i>
+                                        <span>@sp.Name</span>
+                                    </a>
+                                }
+                                else if (userRole == "Admin")
+                                {
+                                    <a asp-controller="Specializations" asp-action="Index" class="inline-flex items-center gap-1.5 text-white/75 hover:text-[#c8f169] transition-colors">
+                                        <i data-lucide="chevron-left" class="w-3 h-3 text-[#c8f169]"></i>
+                                        <span>@sp.Name</span>
+                                    </a>
+                                }
+                                else
+                                {
+                                    <a asp-controller="Appointments" asp-action="Index" class="inline-flex items-center gap-1.5 text-white/75 hover:text-[#c8f169] transition-colors">
+                                        <i data-lucide="chevron-left" class="w-3 h-3 text-[#c8f169]"></i>
+                                        <span>@sp.Name</span>
+                                    </a>
+                                }
+                            </li>
+                        }
+                    </ul>
+                </div>
+
+                <div class="space-y-2.5">
+                    <div class="font-extrabold text-white text-sm">حسابك والتواصل</div>
+                    <ul class="space-y-2 text-white/75 font-medium">
+                        <li><a asp-controller="Patients" asp-action="Profile" class="hover:text-[#c8f169] transition-colors">تعديل الملف الشخصي</a></li>
+                        <li class="flex items-center gap-1.5"><i data-lucide="phone-call" class="w-3.5 h-3.5 text-[#c8f169]"></i><span>الخط الساخن: 19990</span></li>
+                        <li class="flex items-center gap-1.5"><i data-lucide="clock" class="w-3.5 h-3.5 text-[#c8f169]"></i><span>السبت – الخميس (9 ص – 9 م)</span></li>
                     </ul>
                 </div>
             </div>
-        </nav>
-    </header>
-    <div class="container">
-        <main role="main" class="pb-3">
-            @RenderBody()
-        </main>
-    </div>
 
-    <footer class="border-top footer text-muted">
-        <div class="container">
-            &copy; 2026 - MediCare - <a asp-area="" asp-controller="Home" asp-action="Privacy">Privacy</a>
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 py-5 flex flex-wrap items-center justify-between gap-3 text-[11px] text-white/60">
+                <span>© @DateTime.Now.Year MediCare — جميع الحقوق محفوظة</span>
+                <span>رعاية طبية ذكية</span>
+            </div>
+        </footer>
+    }
+
+    @{
+        var showBot = !string.Equals(currentController, "Account", StringComparison.OrdinalIgnoreCase) &&
+                      !string.Equals(currentAction, "TvDisplay", StringComparison.OrdinalIgnoreCase);
+    }
+
+    @if (showBot)
+    {
+        <!-- 3D Three.js Interactive Arabic Medical Assistant (Bottom Right) -->
+        <div id="mc-bot-widget" data-ask-url="@Url.Action("AskBot", "Home")" class="fixed bottom-4 right-4 z-40 flex flex-col items-start gap-2 print:hidden" dir="rtl">
+            <!-- Expandable Chat Panel -->
+            <div id="mc-bot-panel" class="hidden w-[340px] sm:w-[385px] bg-white rounded-3xl shadow-2xl border border-[#d5e5e3] overflow-hidden flex flex-col">
+                <!-- Medora Deep Emerald Chat Header -->
+                <div class="bg-gradient-to-l from-[#09262a] via-[#103f44] to-[#17575a] text-white px-4 py-3.5 flex items-center justify-between gap-3">
+                    <div class="flex items-center gap-2.5">
+                        <div class="w-10 h-10 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center shrink-0">
+                            <i data-lucide="activity" class="w-5 h-5 text-[#c8f169]"></i>
+                        </div>
+                        <div class="leading-tight">
+                            <div class="text-xs font-extrabold flex items-center gap-1.5">
+                                <span>مساعد MediCare الطبي</span>
+                                <span class="w-2 h-2 rounded-full bg-[#c8f169] animate-pulse"></span>
+                            </div>
+                            <div class="text-[10px] text-white/70 font-medium mt-0.5">تقييم مبدئي للأعراض وترشيح الأطباء</div>
+                        </div>
+                    </div>
+                    <button type="button" id="mc-bot-close" title="إغلاق" class="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center text-xs font-bold transition">✕</button>
+                </div>
+
+                <!-- Messages Stream -->
+                <div id="mc-bot-messages" class="h-80 overflow-y-auto p-3.5 space-y-3 bg-[#f4f8f7]">
+                    <div class="flex justify-end">
+                        <div class="max-w-[92%] rounded-2xl rounded-tl-sm bg-white border border-[#dceae8] p-3.5 text-xs shadow-sm space-y-2">
+                            <span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-[#e6f4f2] text-[#0f4d52] border border-[#cbe3df]">أهلاً بك في MediCare</span>
+                            <p class="text-[#2c4a4e] font-semibold leading-relaxed">
+                                اكتب لي الأعراض التي تشعر بها وسأساعدك بتقييم استرشادي مبدئي وأرشح لك التخصص والطبيب المناسب المتاح في العيادة.
+                            </p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Quick Symptom Chips -->
+                <div class="px-3 py-2 bg-white border-t border-[#e5efed] flex flex-wrap gap-1.5">
+                    <button type="button" class="mc-bot-chip px-2.5 py-1 rounded-full bg-[#f4f8f7] hover:bg-[#0d3236] hover:text-[#c8f169] border border-[#d5e5e3] text-[10px] font-bold text-[#144d52] transition" data-q="عندي وجع في الصدر وضيق تنفس">وجع صدر ونهجان</button>
+                    <button type="button" class="mc-bot-chip px-2.5 py-1 rounded-full bg-[#f4f8f7] hover:bg-[#0d3236] hover:text-[#c8f169] border border-[#d5e5e3] text-[10px] font-bold text-[#144d52] transition" data-q="عندي صداع شديد ودوخة">صداع ودوخة</button>
+                    <button type="button" class="mc-bot-chip px-2.5 py-1 rounded-full bg-[#f4f8f7] hover:bg-[#0d3236] hover:text-[#c8f169] border border-[#d5e5e3] text-[10px] font-bold text-[#144d52] transition" data-q="ابني عنده سخونية وكحة">سخونية طفل</button>
+                    <button type="button" class="mc-bot-chip px-2.5 py-1 rounded-full bg-[#f4f8f7] hover:bg-[#0d3236] hover:text-[#c8f169] border border-[#d5e5e3] text-[10px] font-bold text-[#144d52] transition" data-q="عندي حكة وطفح جلدي">حساسية جلدية</button>
+                    <button type="button" class="mc-bot-chip px-2.5 py-1 rounded-full bg-[#f4f8f7] hover:bg-[#0d3236] hover:text-[#c8f169] border border-[#d5e5e3] text-[10px] font-bold text-[#144d52] transition" data-q="عندي وجع في الظهر والمفاصل">ألم ظهر ومفاصل</button>
+                    <button type="button" class="mc-bot-chip px-2.5 py-1 rounded-full bg-[#f4f8f7] hover:bg-[#0d3236] hover:text-[#c8f169] border border-[#d5e5e3] text-[10px] font-bold text-[#144d52] transition" data-q="مغص وحرقان في المعدة">ألم معدة</button>
+                </div>
+
+                <!-- Input Form -->
+                <form id="mc-bot-form" class="p-2.5 bg-white border-t border-[#e5efed] flex items-center gap-2">
+                    <input id="mc-bot-input" type="text" maxlength="300" autocomplete="off" placeholder="اكتب الأعراض التي تشعر بها..." class="flex-1 px-3.5 py-2.5 rounded-full bg-[#f4f8f7] border border-[#d5e5e3] text-xs font-semibold text-[#0c292d] focus:outline-none focus:bg-white focus:border-[#145d5e]" />
+                    <button id="mc-bot-send" type="submit" title="إرسال" class="w-10 h-10 rounded-full bg-[#0d3236] hover:bg-[#145d5e] text-[#c8f169] flex items-center justify-center shadow-sm transition shrink-0">
+                        <i data-lucide="send" class="w-4 h-4"></i>
+                    </button>
+                </form>
+            </div>
+
+            <!-- 3D Bot Button (Anchored Bottom-Right) + Clean Greeting Callout -->
+            <div class="flex items-end gap-2">
+                <button type="button" id="mc-bot-toggle" title="المساعد الطبي الذكي" class="mc-bot-stage relative flex flex-col items-center justify-center focus:outline-none cursor-pointer bg-transparent border-0 p-0 shrink-0">
+                    <canvas id="mc-bot-canvas" width="124" height="124" class="w-[114px] h-[114px] sm:w-[122px] sm:h-[122px] block pointer-events-none"></canvas>
+                    <div id="mc-bot-fallback" class="hidden w-16 h-16 rounded-full bg-[#0a2a2e] text-[#c8f169] flex items-center justify-center shadow-xl border border-white/20">
+                        <i data-lucide="stethoscope" class="w-7 h-7"></i>
+                    </div>
+                    <span class="-mt-2 px-3 py-0.5 rounded-full bg-[#0a2a2e]/95 text-white text-[10px] font-bold shadow-lg border border-white/15 flex items-center gap-1.5">
+                        <span class="w-1.5 h-1.5 rounded-full bg-[#c8f169]"></span>
+                        <span>المساعد الطبي</span>
+                    </span>
+                </button>
+
+                <div id="mc-bot-callout" class="mc-bot-callout cursor-pointer bg-[#0a2a2e]/95 text-white border border-white/15 backdrop-blur-md shadow-xl rounded-2xl rounded-br-sm px-3.5 py-2 text-[11px] font-bold flex items-center gap-2 mb-5">
+                    <span class="w-2 h-2 rounded-full bg-[#c8f169] animate-pulse shrink-0"></span>
+                    <span>حاسس بتعب؟ اسأل المساعد الطبي</span>
+                    <button type="button" id="mc-bot-callout-close" class="text-white/50 hover:text-white text-[10px] pr-1">✕</button>
+                </div>
+            </div>
         </div>
-    </footer>
-    <script src="~/lib/jquery/dist/jquery.min.js"></script>
-    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    }
+
+    <script src="~/js/medicare-icons.js" asp-append-version="true"></script>
+    <script src="~/js/medicare-qr.js" asp-append-version="true"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
+    @if (showBot)
+    {
+        <script src="~/lib/three/three.min.js" asp-append-version="true"></script>
+        <script src="~/js/medicare-bot3d.js" asp-append-version="true"></script>
+    }
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>
